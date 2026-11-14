@@ -29,9 +29,9 @@ export default function HappyStoriesPage() {
         }
 
         // Fallback to demo listings if no user listings have been resolved yet
-        const res = await fetch("/api/listings/search?limit=12");
+        const res = await fetch("/api/listings/search?tones=found,gift");
         const json = await res.json();
-        setStories(json.results || []);
+        setStories(json.items || json.results || []);
       } catch {
         // Fallback
       } finally {
@@ -43,10 +43,10 @@ export default function HappyStoriesPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
+    <div className="flex min-h-screen flex-col justify-between bg-[var(--paper)] text-[var(--ink)]">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 md:py-12">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 md:py-12">
         {/* Hero Section */}
         <div className="text-center max-w-2xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold mb-4">
@@ -69,6 +69,15 @@ export default function HappyStoriesPage() {
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
             </svg>
             <span>ისტორიები იტვირთება...</span>
+          </div>
+        ) : stories.length === 0 ? (
+          <div className="rounded-3xl border border-[var(--mist)] bg-white p-10 text-center">
+            <p className="font-display text-lg font-semibold text-[var(--ink)]">
+              ბედნიერი ისტორიები მალე დაემატება
+            </p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[var(--ink-soft)]">
+              როდესაც დაკარგული ცხოველი პატრონს დაუბრუნდება, ის აქ გამოჩნდება.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

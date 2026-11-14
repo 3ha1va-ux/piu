@@ -4,9 +4,12 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
-  title: "წესები და უსაფრთხოება — piu.ge",
+  title: "წესები და უსაფრთხოება",
   description:
     "piu.ge-ს გამოყენების წესები, განცხადების განთავსების პირობები და თაღლითებისგან თავდაცვის უსაფრთხოების გზამკვლევი.",
+  alternates: {
+    canonical: "https://piu.ge/wesebi",
+  },
 };
 
 export default function RulesPage() {
@@ -101,7 +104,7 @@ export default function RulesPage() {
               </h2>
               <p className="text-[var(--ink-soft)]">
                 როგორც კი თქვენი ცხოველი დაბრუნდება სახლში ან იპოვის ახალ ოჯახს, გთხოვთ დაუყოვნებლივ შეხვიდეთ{" "}
-                <Link href="/chemi-gancxadebebi" className="text-[var(--moss)] underline font-semibold">
+                <Link href="/profile" className="text-[var(--moss)] underline font-semibold">
                   პირად კაბინეტში
                 </Link>{" "}
                 და დააჭიროთ ღილაკს <strong>„🎉 ვიპოვეთ!“</strong> ან <strong>„🏡 გაჩუქდა!“</strong>.

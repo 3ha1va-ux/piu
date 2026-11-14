@@ -4,9 +4,12 @@ import SiteFooter from "@/components/SiteFooter";
 import SearchConsole from "@/components/SearchConsole";
 
 export const metadata: Metadata = {
-  title: "ძებნა — piu.ge",
+  title: "ძებნა",
   description:
     "მოძებნე განცხადება სახელით, ტელეფონით, მისამართით, აღწერით ან თარიღით.",
+  alternates: {
+    canonical: "https://piu.ge/dzieba",
+  },
 };
 
 export default function SearchPage() {

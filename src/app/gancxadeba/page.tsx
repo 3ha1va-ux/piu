@@ -4,9 +4,12 @@ import SiteFooter from "@/components/SiteFooter";
 import CreateListingForm from "@/components/CreateListingForm";
 
 export const metadata: Metadata = {
-  title: "განცხადების დამატება — piu.ge",
+  title: "განცხადების დამატება",
   description:
     "ატვირთე დაკარგული, ჩუქდება ან ნაპოვნი კატის/ძაღლის განცხადება რუკაზე.",
+  alternates: {
+    canonical: "https://piu.ge/gancxadeba",
+  },
 };
 
 export default function CreateListingPage() {

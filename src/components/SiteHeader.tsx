@@ -88,7 +88,7 @@ export default function SiteHeader() {
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
-                className="flex items-center gap-2 rounded-xl border border-[var(--mist)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--paper)] transition"
+                className="flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--mist)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--paper)] transition"
               >
                 <div className="w-6 h-6 rounded-full bg-[var(--moss)] text-white flex items-center justify-center font-bold text-xs uppercase">
                   {user.name ? user.name[0] : user.email[0]}
@@ -142,7 +142,7 @@ export default function SiteHeader() {
           ) : (
             <button
               onClick={openAuthModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--mist)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-xs transition hover:bg-[var(--paper)]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--mist)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-xs transition hover:bg-[var(--paper)]"
             >
               <svg className="w-4 h-4 text-[var(--ink-soft)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -190,6 +190,38 @@ export default function SiteHeader() {
             );
           })}
           <div className="border-t border-[var(--mist)]/60 pt-2 space-y-1">
+            {user ? (
+              <>
+                <Link
+                  href="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block px-3.5 py-2.5 text-sm text-[var(--ink)] font-medium rounded-xl hover:bg-[var(--paper)]"
+                >
+                  👤 ჩემი განცხადებები / პროფილი
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logout();
+                  }}
+                  className="w-full text-left px-3.5 py-2 text-xs text-red-600 font-medium rounded-lg hover:bg-red-50"
+                >
+                  გასვლა ({user.email})
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openAuthModal();
+                }}
+                className="w-full text-left px-3.5 py-2.5 text-sm text-[var(--ink)] font-medium rounded-xl hover:bg-[var(--paper)]"
+              >
+                👤 შესვლა / რეგისტრაცია
+              </button>
+            )}
             <Link
               href="/privacy"
               onClick={() => setMobileMenuOpen(false)}

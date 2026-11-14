@@ -50,6 +50,22 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
     }
   }, [listing?.id]);
 
+  // Lightbox keyboard navigation (Escape, ArrowLeft, ArrowRight)
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLightboxOpen(false);
+      } else if (e.key === "ArrowRight" && photos.length > 1) {
+        setIndex((prev) => (prev + 1) % photos.length);
+      } else if (e.key === "ArrowLeft" && photos.length > 1) {
+        setIndex((prev) => (prev - 1 + photos.length) % photos.length);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen, photos.length]);
+
   const shareUrl = `https://piu.ge/gancxadeba/${encodeURIComponent(listing.id)}`;
 
   const handleCopyLink = async () => {
@@ -130,6 +146,16 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
       </div>
 
       <div className="rounded-2xl border border-moss/10 bg-white/95 p-6 shadow-[0_16px_48px_rgba(20,32,28,0.08)] md:p-8">
+        {(listing.status === "resolved" || listing.status === "adopted") && (
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-900">
+            <span className="text-lg">🎉</span>
+            <span>
+              {listing.status === "adopted"
+                ? "ეს განცხადება წარმატებით დასრულდა — ცხოველმა იპოვა ახალი ოჯახი!"
+                : "ეს განცხადება წარმატებით დასრულდა — ცხოველი დაუბრუნდა პატრონს!"}
+            </span>
+          </div>
+        )}
         <p
           className="text-xs font-semibold uppercase tracking-wide"
           style={{ color: toneColor(listing.tone) }}
@@ -238,7 +264,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           />
         ) : null}
 
-        {listing.contactPhone ? (
+        {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (
           <a
             href={`tel:${listing.contactPhone}`}
             className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-moss px-5 font-semibold text-white transition hover:bg-leaf"

@@ -112,7 +112,7 @@ export async function GET(request: Request) {
     const res = await fetch(url.toString(), {
       headers: {
         Accept: "application/json",
-        "User-Agent": "IpovePetMap/1.0 (local-dev; contact@ipove.local)",
+        "User-Agent": "PiuGePetMap/1.0 (https://piu.ge; support@piu.ge)",
       },
       next: { revalidate: 3600 },
     });

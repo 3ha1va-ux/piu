@@ -4,9 +4,12 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
-  title: "რჩევები და გზამკვლევი — piu.ge",
+  title: "რჩევები და გზამკვლევი",
   description:
     "რა უნდა გააკეთოთ თუ ცხოველი დაგეკარგათ ან იპოვეთ? ნაბიჯ-ნაბიჯ გზამკვლევი, თავშესაფრების კონტაქტები და ცხელი ხაზები.",
+  alternates: {
+    canonical: "https://piu.ge/rchevebi",
+  },
 };
 
 export default function TipsPage() {
@@ -85,7 +88,7 @@ export default function TipsPage() {
                       ამობეჭდეთ A4 სამძებრო პოსტერი (1 კლიკით საიტიდან)
                     </h3>
                     <p className="text-xs sm:text-sm text-[var(--ink-soft)] mt-0.5">
-                      თქვენს განცხადებაში დააჭირეთ ღილაკს <strong>„🖹 პოსტერი“</strong>. სისტემა თავად დააგენერირებს მზა A4 ფლაერს QR კოდით. გააკარით დაკარგვის ადგილის 500 მეტრის რადიუსში: მაღაზიებთან, გაჩერებებთან, სადარბაზოებში.
+                      თქვენს განცხადებაში დააჭირეთ ღილაკს <strong>„პოსტერი“</strong>. სისტემა თავად დააგენერირებს მზა A4 ფლაერს QR კოდით. გააკარით დაკარგვის ადგილის 500 მეტრის რადიუსში: მაღაზიებთან, გაჩერებებთან, სადარბაზოებში.
                     </p>
                   </div>
                 </div>

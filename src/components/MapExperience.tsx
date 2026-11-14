@@ -494,6 +494,19 @@ export default function MapExperience() {
   }, []);
 
   useEffect(() => {
+    if (!filtersOpen && !mobileMenuOpen && !desktopMenuOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setFiltersOpen(false);
+        setMobileMenuOpen(false);
+        setDesktopMenuOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [filtersOpen, mobileMenuOpen, desktopMenuOpen]);
+
+  useEffect(() => {
     if (!filtersOpen && !mobileMenuOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -834,7 +847,7 @@ export default function MapExperience() {
                 <button
                   type="button"
                   onClick={() => setFiltersOpen(false)}
-                  className="rounded-full bg-paper px-3 py-1.5 text-sm font-semibold text-ink-soft"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink-soft hover:bg-mist/60 transition"
                 >
                   მზადაა
                 </button>
@@ -899,7 +912,7 @@ export default function MapExperience() {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="rounded-full bg-paper p-2 text-ink-soft hover:bg-mist transition"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-paper text-ink-soft hover:bg-mist transition"
                   aria-label="დახურვა"
                 >
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin/", "/api/admin/"],
+        disallow: ["/admin/", "/api/admin/", "/profile", "/chemi-gancxadebebi"],
       },
       // Explicitly encourage verified search engines & AI bots
       {
@@ -23,7 +23,7 @@ export default function robots(): MetadataRoute.Robots {
           "facebookexternalhit",
         ],
         allow: "/",
-        disallow: ["/admin/", "/api/admin/"],
+        disallow: ["/admin/", "/api/admin/", "/profile", "/chemi-gancxadebebi"],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

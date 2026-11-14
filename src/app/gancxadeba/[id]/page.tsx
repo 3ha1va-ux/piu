@@ -15,7 +15,7 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { id } = await params;
   const listing = await getListingById(decodeURIComponent(id));
-  if (!listing) return { title: "განცხადება — piu.ge" };
+  if (!listing) return { title: "განცხადება" };
 
   const toneLabel =
     listing.tone === "lost"
@@ -24,7 +24,7 @@ export async function generateMetadata({
       ? "🎉 ნაპოვნია!"
       : "🏡 ჩუქდება!";
   const rewardLabel = listing.reward ? ` · 🎁 ჯილდო: ${listing.reward}` : "";
-  const title = `${toneLabel} ${listing.animal} "${listing.name || "უცნობი"}" · ${listing.place}${rewardLabel} — piu.ge`;
+  const title = `${toneLabel} ${listing.animal} "${listing.name || "უცნობი"}" · ${listing.place}${rewardLabel}`;
   const description =
     listing.description ||
     `${markerCaption(listing.animal, listing.tone)} — ${listing.place}. დაეხმარეთ პატრონთან დაბრუნებაში!`;
@@ -39,6 +39,9 @@ export async function generateMetadata({
   return {
     title,
     description,
+    alternates: {
+      canonical: pageUrl,
+    },
     openGraph: {
       title,
       description,
