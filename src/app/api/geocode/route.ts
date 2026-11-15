@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
-import { searchLocalPlaces } from "@/data/georgiaPlaces";
+import { findNearestLocalPlace, searchLocalPlaces } from "@/data/georgiaPlaces";
 
 export const runtime = "nodejs";
+
+const NOMINATIM_HEADERS = {
+  Accept: "application/json",
+  "User-Agent": "PiuGePetMap/1.0 (https://piu.ge; support@piu.ge)",
+};
 
 export type GeocodeHit = {
   label: string;
@@ -23,15 +28,41 @@ type NominatimItem = {
   class?: string;
   boundingbox?: [string, string, string, string];
   address?: {
+    house_number?: string;
+    road?: string;
+    pedestrian?: string;
+    footway?: string;
+    park?: string;
+    leisure?: string;
+    quarter?: string;
     suburb?: string;
     neighbourhood?: string;
+    city_district?: string;
     city?: string;
     town?: string;
     village?: string;
     county?: string;
     state?: string;
+    country_code?: string;
   };
 };
+
+function isWithinGeorgia(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 40.6 &&
+    lat <= 43.9 &&
+    lng >= 39.2 &&
+    lng <= 47.2
+  );
+}
+
+function isConciseGeoName(value?: string): value is string {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 42 && !trimmed.includes("—");
+}
 
 function formatPlace(item: NominatimItem): string {
   const a = item.address ?? {};
@@ -40,6 +71,45 @@ function formatPlace(item: NominatimItem): string {
   const city = a.city || a.town || a.county || a.state || "საქართველო";
   if (district && city && district !== city) return `${city} · ${district}`;
   return district || city || item.display_name || "საქართველო";
+}
+
+function formatReversePlace(item: NominatimItem): string | null {
+  const a = item.address;
+  if (!a) return null;
+  if (a.country_code && a.country_code !== "ge") return null;
+
+  const city = (a.city || a.town || a.county || a.state || "").trim();
+  const rawDistrict = (
+    a.neighbourhood ||
+    a.quarter ||
+    a.village ||
+    a.town ||
+    a.suburb ||
+    a.city_district ||
+    ""
+  ).trim();
+  const district = rawDistrict && rawDistrict !== city ? rawDistrict : "";
+
+  const streetCandidate = a.road || a.pedestrian || a.footway || a.park || a.leisure;
+  const street =
+    isConciseGeoName(streetCandidate) &&
+    streetCandidate.trim() !== city &&
+    streetCandidate.trim() !== district
+      ? streetCandidate.trim()
+      : "";
+
+  const landmarkFallback =
+    !district && !street && isConciseGeoName(item.name) && item.name.trim() !== city
+      ? item.name.trim()
+      : "";
+
+  const baseParts = [city, district || landmarkFallback].filter(Boolean);
+  const base = baseParts.join(" · ");
+
+  if (base && street && !base.includes(street)) {
+    return `${base}, ${street}`;
+  }
+  return base || street || null;
 }
 
 function zoomFromBBox(bbox: [number, number, number, number]): number {
@@ -79,8 +149,84 @@ function parseBBox(
   return [west, south, east, north];
 }
 
+async function reverseGeocode(lat: number, lng: number) {
+  const nearest = findNearestLocalPlace(lat, lng);
+  // Round to ~11m cells so nearby taps share cached Nominatim responses.
+  const roundedLat = lat.toFixed(4);
+  const roundedLng = lng.toFixed(4);
+
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/reverse");
+    url.searchParams.set("lat", roundedLat);
+    url.searchParams.set("lon", roundedLng);
+    url.searchParams.set("format", "json");
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("zoom", "18");
+    url.searchParams.set("accept-language", "ka,en;q=0.8");
+
+    const res = await fetch(url.toString(), {
+      headers: NOMINATIM_HEADERS,
+      next: { revalidate: 86400 },
+      signal: AbortSignal.timeout(3500),
+    });
+
+    if (res.ok) {
+      const data = (await res.json()) as NominatimItem;
+      const place = formatReversePlace(data);
+      if (place) {
+        const hit: GeocodeHit = {
+          label: place,
+          place,
+          lat,
+          lng,
+          zoom: 16,
+          source: "osm",
+        };
+        return NextResponse.json(
+          { hit },
+          {
+            headers: {
+              "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+            },
+          },
+        );
+      }
+    }
+  } catch {
+    /* fallback to nearest Georgian municipality below */
+  }
+
+  const fallbackHit: GeocodeHit = {
+    label: nearest.label,
+    place: nearest.place,
+    lat,
+    lng,
+    zoom: 14,
+    source: "local",
+  };
+  return NextResponse.json(
+    { hit: fallbackHit },
+    { headers: { "Cache-Control": "public, s-maxage=60" } },
+  );
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
+  const latParam = searchParams.get("lat");
+  const lngParam = searchParams.get("lng");
+
+  if (latParam !== null && lngParam !== null) {
+    const lat = Number(latParam);
+    const lng = Number(lngParam);
+    if (!isWithinGeorgia(lat, lng)) {
+      return NextResponse.json(
+        { error: "კოორდინატები საქართველოს ფარგლებს გარეთაა" },
+        { status: 400 },
+      );
+    }
+    return reverseGeocode(lat, lng);
+  }
+
   const q = (searchParams.get("q") ?? "").trim();
   if (q.length < 2) {
     return NextResponse.json({ results: [] as GeocodeHit[] });
@@ -108,13 +254,12 @@ export async function GET(request: Request) {
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "6");
     url.searchParams.set("countrycodes", "ge");
+    url.searchParams.set("accept-language", "ka,en;q=0.8");
 
     const res = await fetch(url.toString(), {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "PiuGePetMap/1.0 (https://piu.ge; support@piu.ge)",
-      },
+      headers: NOMINATIM_HEADERS,
       next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(3500),
     });
 
     if (res.ok) {
@@ -122,8 +267,7 @@ export async function GET(request: Request) {
       for (const item of data) {
         const lat = Number(item.lat);
         const lng = Number(item.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        if (lat < 40.6 || lat > 43.9 || lng < 39.2 || lng > 47.2) continue;
+        if (!isWithinGeorgia(lat, lng)) continue;
         const key = `${lat.toFixed(3)}:${lng.toFixed(3)}`;
         if (seen.has(key)) continue;
         seen.add(key);

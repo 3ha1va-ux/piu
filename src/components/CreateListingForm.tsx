@@ -13,6 +13,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ListingTone } from "@/data/listings-types";
+import { findNearestLocalPlace } from "@/data/georgiaPlaces";
 import { useUserAuth } from "@/lib/userAuthContext";
 import { supabase } from "@/lib/supabase";
 import { TONE_LABELS } from "@/lib/markerStyles";
@@ -71,9 +72,16 @@ export default function CreateListingForm() {
     [],
   );
   const [placeSearching, setPlaceSearching] = useState(false);
+  const [reverseSearching, setReverseSearching] = useState(false);
+  const [resolvingStep, setResolvingStep] = useState(false);
+  const [mapResolvedPlace, setMapResolvedPlace] = useState<string | null>(null);
+  const [placeManuallyEdited, setPlaceManuallyEdited] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const placeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const skipGeocodeRef = useRef(false);
+  const lastProgrammaticPlaceRef = useRef<string | null>(null);
+  const placeManuallyEditedRef = useRef(false);
+  const reverseAbortRef = useRef<AbortController | null>(null);
+  const reversePromiseRef = useRef<Promise<string | null> | null>(null);
   const placeQuery = form.place.trim();
   const visiblePlaceSuggestions =
     placeQuery.length >= 2 ? placeSuggestions : [];
@@ -111,11 +119,14 @@ export default function CreateListingForm() {
   }, [previews]);
 
   useEffect(() => {
-    if (skipGeocodeRef.current) {
-      skipGeocodeRef.current = false;
-      return;
-    }
+    return () => {
+      reverseAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     if (step !== 3) return;
+    if (form.place === lastProgrammaticPlaceRef.current) return;
     const q = form.place.trim();
     if (q.length < 2) return;
     if (placeDebounceRef.current) clearTimeout(placeDebounceRef.current);
@@ -147,8 +158,23 @@ export default function CreateListingForm() {
     setError(null);
   }
 
+  function applyResolvedMapPlace() {
+    if (!mapResolvedPlace) return;
+    placeManuallyEditedRef.current = false;
+    setPlaceManuallyEdited(false);
+    lastProgrammaticPlaceRef.current = mapResolvedPlace;
+    setShowSuggestions(false);
+    setPlaceSuggestions([]);
+    patch({ place: mapResolvedPlace });
+  }
+
   function applyPlaceSuggestion(hit: PlaceSuggestion) {
-    skipGeocodeRef.current = true;
+    reverseAbortRef.current?.abort();
+    setReverseSearching(false);
+    placeManuallyEditedRef.current = false;
+    setPlaceManuallyEdited(false);
+    lastProgrammaticPlaceRef.current = hit.place;
+    setMapResolvedPlace(hit.place);
     setShowSuggestions(false);
     setPlaceSuggestions([]);
     patch({
@@ -158,13 +184,75 @@ export default function CreateListingForm() {
     });
   }
 
+  function handleMapPick(lat: number, lng: number) {
+    if (lat < 40.6 || lat > 43.9 || lng < 39.2 || lng > 47.2) {
+      setError("მონიშნე ადგილი საქართველოს ფარგლებში");
+      return;
+    }
+
+    reverseAbortRef.current?.abort();
+    const ac = new AbortController();
+    reverseAbortRef.current = ac;
+
+    patch({ lat, lng });
+    setMapResolvedPlace(null);
+    setReverseSearching(true);
+
+    const requestPromise = (async (): Promise<string | null> => {
+      let resolvedPlace: string | null = null;
+      try {
+        const res = await fetch(
+          `/api/geocode?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`,
+          { signal: ac.signal },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { hit?: { place?: string } };
+          resolvedPlace = data.hit?.place?.trim() || null;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return null;
+        }
+      }
+
+      if (ac.signal.aborted) return null;
+
+      if (!resolvedPlace) {
+        resolvedPlace = findNearestLocalPlace(lat, lng).place;
+      }
+
+      setMapResolvedPlace(resolvedPlace);
+      if (!placeManuallyEditedRef.current) {
+        setShowSuggestions(false);
+      }
+      setForm((prev) => {
+        const shouldAutoFill =
+          !placeManuallyEditedRef.current || !prev.place.trim();
+        if (!shouldAutoFill) return prev;
+        lastProgrammaticPlaceRef.current = resolvedPlace;
+        return { ...prev, place: resolvedPlace };
+      });
+      setError(null);
+      return resolvedPlace;
+    })().finally(() => {
+      if (!ac.signal.aborted) {
+        setReverseSearching(false);
+      }
+      if (reversePromiseRef.current === requestPromise) {
+        reversePromiseRef.current = null;
+      }
+    });
+
+    reversePromiseRef.current = requestPromise;
+  }
+
   function onFormKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (e.key !== "Enter") return;
     const target = e.target as HTMLElement;
     if (target.tagName === "TEXTAREA") return;
     if (step < 4) {
       e.preventDefault();
-      goNext();
+      void goNext();
     }
   }
 
@@ -241,11 +329,45 @@ export default function CreateListingForm() {
     }
   }
 
-  function goNext() {
-    const message = validateStep(step, form);
+  async function goNext() {
+    if (resolvingStep) return;
+    let formToValidate = form;
+
+    if (
+      step === 3 &&
+      form.lat != null &&
+      form.lng != null &&
+      !form.place.trim()
+    ) {
+      let resolved: string | null = mapResolvedPlace;
+      if (!resolved && reversePromiseRef.current) {
+        setResolvingStep(true);
+        try {
+          resolved = await Promise.race([
+            reversePromiseRef.current,
+            new Promise<null>((resolve) =>
+              window.setTimeout(() => resolve(null), 1500),
+            ),
+          ]);
+        } finally {
+          setResolvingStep(false);
+        }
+      }
+      if (!resolved) {
+        resolved = findNearestLocalPlace(form.lat, form.lng).place;
+      }
+      lastProgrammaticPlaceRef.current = resolved;
+      placeManuallyEditedRef.current = false;
+      setPlaceManuallyEdited(false);
+      setMapResolvedPlace(resolved);
+      formToValidate = { ...form, place: resolved };
+      setForm((prev) => (prev.place.trim() ? prev : { ...prev, place: resolved }));
+    }
+
+    const message = validateStep(step, formToValidate);
     if (message) {
       setError(message);
-      scrollToFormTop();
+      if (step !== 3) scrollToFormTop();
       return;
     }
     setError(null);
@@ -262,7 +384,7 @@ export default function CreateListingForm() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (step < 4) {
-      goNext();
+      await goNext();
       return;
     }
     const message = validateStep(4, form);
@@ -1036,30 +1158,51 @@ export default function CreateListingForm() {
               <label className="text-sm font-semibold text-ink" htmlFor="place">
                 {placeFieldLabel(form.tone)}
               </label>
-              <input
-                id="place"
-                value={form.place}
-                onChange={(e) => {
-                  setShowSuggestions(true);
-                  patch({ place: e.target.value });
-                }}
-                onFocus={() => {
-                  if (visiblePlaceSuggestions.length > 0) setShowSuggestions(true);
-                }}
-                onBlur={() => {
-                  window.setTimeout(() => setShowSuggestions(false), 160);
-                }}
-                autoComplete="off"
-                placeholder={
-                  form.tone === "lost"
-                    ? "მაგ. ავლაბარი · მეტროსთან"
-                    : "ჩაწერე უბანი ან ქალაქი — მაგ. ავლაბარი"
-                }
-                className="mt-2 w-full h-11 rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-              />
+              <div className="relative mt-2">
+                <input
+                  id="place"
+                  value={form.place}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    const isManual = nextVal.trim().length > 0;
+                    placeManuallyEditedRef.current = isManual;
+                    setPlaceManuallyEdited(isManual);
+                    lastProgrammaticPlaceRef.current = null;
+                    setShowSuggestions(true);
+                    patch({ place: nextVal });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setShowSuggestions(false);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (visiblePlaceSuggestions.length > 0) setShowSuggestions(true);
+                  }}
+                  onBlur={() => {
+                    window.setTimeout(() => setShowSuggestions(false), 160);
+                  }}
+                  autoComplete="off"
+                  placeholder={
+                    form.tone === "lost"
+                      ? "მაგ. ავლაბარი · მეტროსთან"
+                      : "ჩაწერე უბანი ან ქალაქი — მაგ. ავლაბარი"
+                  }
+                  className="w-full h-11 rounded-xl border border-[var(--mist)] bg-white pl-3.5 pr-10 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
+                />
+                {(placeSearching || reverseSearching) ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-[var(--moss)] border-t-transparent"
+                  />
+                ) : null}
+              </div>
               <p className="mt-1.5 text-xs text-[var(--ink-soft)]">
-                ჩაწერისას გამოჩნდება შემოთავაზებები; არჩევა რუკაზე გადაგიყვანს.
-                {placeSearching ? " იძებნება…" : ""}
+                {reverseSearching
+                  ? "რუკის წერტილის მიხედვით მისამართი ივსება…"
+                  : placeSearching
+                    ? "მისამართი იძებნება…"
+                    : "ჩაწერე უბანი ან მონიშნე წერტილი ქვემოთ რუკაზე — მისამართი ავტომატურად შეივსება."}
               </p>
               {showSuggestions && visiblePlaceSuggestions.length > 0 ? (
                 <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-[var(--mist)] bg-white py-1 shadow-xl">
@@ -1111,16 +1254,47 @@ export default function CreateListingForm() {
                 <LocationPickerMap
                   lat={form.lat}
                   lng={form.lng}
-                  onPick={(lat, lng) => patch({ lat, lng })}
+                  onPick={handleMapPick}
+                  onLocateError={(msg) => setError(msg)}
                 />
               </div>
               {form.lat != null && form.lng != null ? (
-                <p className="mt-2 text-xs text-ink-soft">
-                  მონიშნულია: {form.lat.toFixed(5)}, {form.lng.toFixed(5)}
-                </p>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 text-xs">
+                  <div className="min-w-0 flex items-center gap-2 text-emerald-900">
+                    {reverseSearching ? (
+                      <>
+                        <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
+                        <span className="font-medium">მისამართი იძებნება რუკიდან…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="shrink-0 font-bold text-emerald-700">✓</span>
+                        <span className="truncate font-semibold">
+                          {mapResolvedPlace || form.place.trim() || "მონიშნულია რუკაზე"}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {placeManuallyEdited &&
+                    mapResolvedPlace &&
+                    form.place.trim() !== mapResolvedPlace ? (
+                      <button
+                        type="button"
+                        onClick={applyResolvedMapPlace}
+                        className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[var(--moss)] border border-emerald-200 hover:bg-emerald-50 transition cursor-pointer"
+                      >
+                        ველში ჩასმა
+                      </button>
+                    ) : null}
+                    <span className="text-[11px] tabular-nums text-emerald-800/75">
+                      {form.lat.toFixed(5)}, {form.lng.toFixed(5)}
+                    </span>
+                  </div>
+                </div>
               ) : (
                 <p className="mt-2 text-xs text-ink-soft">
-                  ჯერ წერტილი არ არის მონიშნული
+                  ჯერ წერტილი არ არის მონიშნული — დააჭირე რუკას ან გამოიყენე „ჩემი მდებარეობა“.
                 </p>
               )}
             </div>
@@ -1302,11 +1476,12 @@ export default function CreateListingForm() {
           {step < 4 ? (
             <button
               type="button"
-              onClick={goNext}
-              className="inline-flex items-center gap-2 h-12 rounded-xl bg-[var(--moss)] px-7 text-xs sm:text-sm font-bold text-white shadow-md shadow-[var(--moss)]/20 transition hover:bg-[var(--leaf)] active:scale-[0.98] touch-manipulation"
+              disabled={resolvingStep}
+              onClick={() => void goNext()}
+              className="inline-flex items-center gap-2 h-12 rounded-xl bg-[var(--moss)] px-7 text-xs sm:text-sm font-bold text-white shadow-md shadow-[var(--moss)]/20 transition hover:bg-[var(--leaf)] disabled:opacity-70 active:scale-[0.98] touch-manipulation"
             >
-              <span>შემდეგი</span>
-              <span>→</span>
+              <span>{resolvingStep ? "მისამართი ივსება…" : "შემდეგი"}</span>
+              {!resolvingStep ? <span>→</span> : null}
             </button>
           ) : (
             <button
