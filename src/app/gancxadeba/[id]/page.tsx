@@ -98,17 +98,14 @@ export default async function ListingDetailPage({ params }: PageProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[linear-gradient(165deg,#e8f1ec_0%,#eef4f0_45%,#dce9e2_100%)]">
+    <div className="flex min-h-screen flex-col bg-[linear-gradient(180deg,#e5efe9_0%,#eef4f0_260px,#eef4f0_100%)]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 pb-16 md:px-8">
-        <p className="mb-4 text-xs sm:text-sm font-semibold uppercase tracking-[0.18em] text-[var(--lake)]">
-          განცხადების დეტალები
-        </p>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 md:py-5">
         <ListingDetailView listing={listing} />
       </main>
 

@@ -267,7 +267,13 @@ export default function SearchConsole({
         </p>
       ) : null}
 
-      <ul className={`space-y-2 ${isMap ? "max-h-64 overflow-y-auto" : ""}`}>
+      <ul
+        className={
+          isMap
+            ? "max-h-64 space-y-2 overflow-y-auto"
+            : "grid gap-3 md:grid-cols-2"
+        }
+      >
         {visibleItems.map((item) => {
           const visual = markerVisual(item.animal, item.tone);
           const eventLabel = formatDate(item.eventDate);
@@ -356,19 +362,111 @@ export default function SearchConsole({
     </>
   );
 
+  if (isMap) {
+    return (
+      <div
+        ref={rootRef}
+        className="relative w-full md:w-[260px] lg:w-[300px]"
+      >
+        <div className="relative flex h-[42px] w-full items-center rounded-xl border border-ink/10 bg-white/95 shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition-all hover:border-moss/25 focus-within:border-moss focus-within:bg-white focus-within:shadow-[0_8px_28px_rgba(31,74,58,0.18)]">
+          <span
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft"
+            aria-hidden
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <circle
+                cx="11"
+                cy="11"
+                r="7"
+                stroke="currentColor"
+                strokeWidth="2.1"
+              />
+              <path
+                d="M20 20l-3.5-3.5"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setExpanded(true);
+            }}
+            onFocus={() => setExpanded(true)}
+            placeholder="ადგილი, სახელი, ტელეფონი…"
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              if (places[0]) handleSelectPlace(places[0]);
+            }}
+            className={`h-full w-full rounded-xl bg-transparent pl-9 text-[13px] font-medium text-ink placeholder:text-ink-soft/75 outline-none ${
+              q ? "pr-8" : "pr-9"
+            }`}
+          />
+          {q ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQ("");
+                setPlaces([]);
+                setItems([]);
+                setSearched(false);
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-lg text-ink-soft transition hover:bg-paper hover:text-ink"
+              aria-label="გასუფთავება"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+              >
+                <path
+                  d="M18 6L6 18M6 6l12 12"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          ) : (
+            <Link
+              href="/dzieba"
+              title="დეტალური ძებნა და ფილტრები"
+              aria-label="დეტალური ძებნა"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft/75 transition hover:bg-paper hover:text-moss"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 6h18M6 12h12m-9 6h6" />
+              </svg>
+            </Link>
+          )}
+        </div>
+
+        {showMapResults && expanded ? (
+          <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 max-h-[min(56dvh,24rem)] overflow-y-auto rounded-2xl border border-ink/10 bg-white/98 p-3 shadow-[0_18px_44px_rgba(20,32,28,0.18)] backdrop-blur-md md:left-auto md:right-0 md:w-[340px]">
+            {resultsList}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}
-      className={
-        isMap ? "w-full md:w-[min(100vw-2rem,22rem)]" : "mx-auto w-full max-w-3xl"
-      }
+      className="w-full"
     >
       <div
         className={`border border-moss/10 bg-white/95 shadow-[0_16px_40px_rgba(20,32,28,0.14)] backdrop-blur-md ${
           isMap ? "rounded-2xl md:rounded-xl" : "rounded-2xl"
         }`}
       >
-        <div className={isMap ? "p-2.5 md:p-3" : "p-5 md:p-7"}>
+        <div className={isMap ? "p-2.5 md:p-3" : "p-4 sm:p-5"}>
           <div className="flex items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <span
@@ -444,17 +542,17 @@ export default function SearchConsole({
 
           {showPanel ? (
             <div
-              className={`mt-4 space-y-4 ${
+              className={
                 isMap
-                  ? "hidden border-t border-moss/10 pt-3 md:block"
-                  : ""
-              }`}
+                  ? "mt-4 hidden space-y-4 border-t border-moss/10 pt-3 md:block"
+                  : "mt-3.5 grid gap-3.5 border-t border-moss/10 pt-3.5 md:grid-cols-2 lg:grid-cols-[1.15fr_0.75fr_1.15fr_0.95fr]"
+              }
             >
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                   სტატუსი
                 </legend>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {TONE_OPTIONS.map((tone) => {
                     const on = tones.includes(tone);
                     return (
@@ -462,7 +560,7 @@ export default function SearchConsole({
                         key={tone}
                         type="button"
                         onClick={() => toggleTone(tone)}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-medium transition cursor-pointer ${
                           on
                             ? "bg-moss text-white"
                             : "bg-paper text-ink-soft hover:text-ink"
@@ -483,7 +581,7 @@ export default function SearchConsole({
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                   ცხოველი
                 </legend>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {ANIMAL_OPTIONS.map((animal) => {
                     const on = animals.includes(animal);
                     return (
@@ -491,7 +589,7 @@ export default function SearchConsole({
                         key={animal}
                         type="button"
                         onClick={() => toggleAnimal(animal)}
-                        className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                        className={`rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-medium transition cursor-pointer ${
                           on
                             ? "bg-moss text-white"
                             : "bg-paper text-ink-soft hover:text-ink"
@@ -506,27 +604,23 @@ export default function SearchConsole({
 
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                  პერიოდი
+                  პერიოდი (დან – მდე)
                 </legend>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <label className="block text-xs text-ink-soft">
-                    დან
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-moss/15 bg-white px-2 py-2 text-base text-ink outline-none focus:border-moss sm:text-sm"
-                    />
-                  </label>
-                  <label className="block text-xs text-ink-soft">
-                    მდე
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-moss/15 bg-white px-2 py-2 text-base text-ink outline-none focus:border-moss sm:text-sm"
-                    />
-                  </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="საწყისი თარიღი"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
+                  />
+                  <input
+                    type="date"
+                    aria-label="საბოლოო თარიღი"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
+                  />
                 </div>
               </fieldset>
 
@@ -537,7 +631,7 @@ export default function SearchConsole({
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value as ListingSort)}
-                  className="mt-2 w-full rounded-md border border-moss/15 bg-white px-2 py-2 text-base text-ink outline-none focus:border-moss sm:text-sm"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
                 >
                   {SORT_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -545,16 +639,7 @@ export default function SearchConsole({
                     </option>
                   ))}
                 </select>
-                <p className="mt-1.5 text-[11px] text-ink-soft">
-                  ატვირთვა = როდის დაემატა საიტზე · მოვლენა = დაკარგვის /
-                  ნაპოვნის / ჩუქების თარიღი
-                </p>
               </fieldset>
-
-              <p className="text-[11px] leading-relaxed text-ink-soft">
-                შეგიძლია მოძებნო სახელით, ტელეფონით, მისამართით, აღწერით ან
-                თარიღით.
-              </p>
             </div>
           ) : null}
         </div>
@@ -567,7 +652,7 @@ export default function SearchConsole({
       </div>
 
       {!isMap && visibleSearched ? (
-        <div className="mt-6">{resultsList}</div>
+        <div className="mt-4">{resultsList}</div>
       ) : null}
     </div>
   );

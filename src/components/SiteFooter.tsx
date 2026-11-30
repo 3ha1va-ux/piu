@@ -2,9 +2,9 @@ import Link from "next/link";
 
 export default function SiteFooter() {
   return (
-    <footer className="mt-16 border-t border-[var(--mist)]/80 bg-white py-8 text-xs text-[var(--ink-soft)]">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pb-6 border-b border-[var(--mist)]/60">
+    <footer className="mt-10 border-t border-[var(--mist)]/80 bg-white py-6 text-xs text-[var(--ink-soft)]">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pb-4 border-b border-[var(--mist)]/60">
           <div className="flex items-center gap-2">
             <Link
               href="/"
@@ -18,22 +18,22 @@ export default function SiteFooter() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-medium">
-            <Link href="/rchevebi" className="hover:text-[var(--moss)] transition">
-              💡 რჩევები
+            <Link href="/dzieba" className="hover:text-[var(--moss)] transition">
+              კატალოგი
             </Link>
-            <Link href="/istoriebi" className="hover:text-[var(--moss)] transition">
-              📖 ისტორიები
+            <Link href="/rchevebi" className="hover:text-[var(--moss)] transition">
+              რჩევები
             </Link>
             <Link href="/wesebi" className="hover:text-[var(--moss)] transition">
-              🛡️ საიტის წესები
+              საიტის წესები
             </Link>
             <Link href="/privacy" className="hover:text-[var(--moss)] transition">
-              🔒 კონფიდენციალურობა
+              კონფიდენციალურობა
             </Link>
           </div>
         </div>
 
-        <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-center sm:text-left">
+        <div className="pt-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-center sm:text-left">
           <p>© {new Date().getFullYear()} piu.ge — ყველა უფლება დაცულია.</p>
           <p>
             კონტაქტი & მხარდაჭერა:{" "}

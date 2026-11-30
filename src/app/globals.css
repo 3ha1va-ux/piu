@@ -415,13 +415,12 @@ body {
 }
 
 .leaflet-bottom.leaflet-right {
-  margin-bottom: 4.5rem;
+  margin-bottom: 1.5rem;
+  margin-right: 1.5rem;
 }
 
 .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.82) !important;
-  font-size: 10px !important;
-  border-radius: 6px 0 0 0;
+  display: none !important;
 }
 
 /* App-like mobile map chrome */
@@ -436,7 +435,7 @@ body {
 @media (max-width: 767px) {
   .ipove-map-shell .leaflet-bottom.leaflet-right {
     margin-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
-    margin-right: 0.5rem;
+    margin-right: 0.75rem;
   }
 
   .ipove-map-shell .leaflet-control-zoom {
@@ -447,8 +446,7 @@ body {
   }
 
   .ipove-map-shell .leaflet-control-attribution {
-    max-width: 46vw;
-    margin: 0 0.4rem 0.35rem 0 !important;
+    display: none !important;
   }
 
   .ipove-popup {

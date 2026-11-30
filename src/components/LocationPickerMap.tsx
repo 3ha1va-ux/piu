@@ -151,7 +151,10 @@ export default function LocationPickerMap({
         zoom={zoom}
         className="h-full w-full"
         zoomControl={false}
-        minZoom={6.5}
+        attributionControl={false}
+        zoomSnap={0.1}
+        zoomDelta={0.5}
+        minZoom={6.0}
         maxZoom={19}
         maxBounds={GEORGIA_MAX_BOUNDS}
         maxBoundsViscosity={GEORGIA_MAX_BOUNDS_VISCOSITY}
@@ -160,7 +163,6 @@ export default function LocationPickerMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           subdomains={["a", "b", "c"]}
           maxZoom={19}
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
         <ZoomControl position="bottomright" />
         <ClickHandler onPick={onPick} />

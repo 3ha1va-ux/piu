@@ -14,108 +14,111 @@ export const metadata: Metadata = {
 
 export default function RulesPage() {
   return (
-    <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)] flex flex-col justify-between">
-      <div>
-        <SiteHeader />
+    <div className="flex min-h-screen flex-col bg-[linear-gradient(180deg,#e5efe9_0%,#eef4f0_260px,#eef4f0_100%)] text-[var(--ink)]">
+      <SiteHeader />
 
-        <main className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 md:py-12">
-          {/* Header */}
-          <div className="border-b border-[var(--mist)] pb-6 mb-8">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[var(--moss)]">
-              გზამკვლევი & პირობები
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-bold font-display text-[var(--ink)] mt-1.5">
-              საიტის წესები და უსაფრთხოება
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--ink-soft)] mt-2">
-              გთხოვთ ყურადღებით გაეცნოთ წესებს, რათა თქვენი და თქვენი შინაური ცხოველის უსაფრთხოება იყოს 100%-ით დაცული.
-            </p>
-          </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 md:py-5">
+        {/* Compact Header */}
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 border-b border-[var(--mist)]/80 pb-3.5">
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)]">
+            საიტის წესები და უსაფრთხოება
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--ink-soft)]">
+            გთხოვთ გაეცნოთ პირობებს თქვენი და შინაური ცხოველების უსაფრთხოებისთვის
+          </p>
+        </div>
 
-          <div className="space-y-8 text-sm sm:text-base leading-relaxed text-[var(--ink)]">
-            {/* ALERT BOX: SCAM WARNING */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-amber-50 border-2 border-amber-300 text-amber-950 space-y-3">
-              <div className="flex items-center gap-2 font-bold text-base sm:text-lg text-amber-900">
-                <span className="text-2xl">⚠️</span>
-                <span>მნიშვნელოვანი გაფრთხილება: თავდაცვა თაღლითებისგან!</span>
-              </div>
-              <p className="text-xs sm:text-sm leading-relaxed text-amber-900">
-                დაკარგული ცხოველების პატრონების ემოციური მდგომარეობით ხშირად სარგებლობენ თაღლითები. დაიცავით ეს 3 ოქროს წესი:
-              </p>
-              <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm font-medium text-amber-950">
-                <li>
-                  <strong>არასდროს გადარიცხოთ ჯილდო ან თანხა წინასწარ!</strong> (არც საბანკო ბარათზე და არც სწრაფი გადახდის აპარატით).
-                </li>
-                <li>
-                  <strong>ჯილდო გადაეცით მხოლოდ პირისპირ:</strong> ჯილდოს გადაცემა ხდება მხოლოდ მას შემდეგ, რაც თქვენს ცხოველს საკუთარი თვალით ნახავთ და ჩაიბარებთ.
-                </li>
-                <li>
-                  <strong>მოითხოვეთ რეალური დასტური:</strong> თუ ვინმე გეუბნებათ, რომ ცხოველი იპოვა, სთხოვეთ ახალი ფოტოს ან მოკლე ვიდეოს გამოგზავნა კონკრეტული ნიშნით (მაგ. „დაუძახეთ სახელით“ ან „მაჩვენეთ ყურის ნიშანი“).
-                </li>
-              </ul>
+        <div className="space-y-4">
+          {/* Anti-Scam Warning Banner */}
+          <div className="rounded-2xl bg-amber-50/95 border border-amber-300 p-4 sm:p-5 text-amber-950">
+            <div className="flex items-center gap-2 font-bold text-sm sm:text-base text-amber-900">
+              <svg className="h-5 w-5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              <span>მნიშვნელოვანი გაფრთხილება: თავდაცვა თაღლითებისგან</span>
             </div>
+            <div className="mt-2.5 grid gap-3 md:grid-cols-3 text-xs sm:text-sm leading-relaxed text-amber-950/90">
+              <div className="rounded-xl bg-white/70 border border-amber-200/80 p-3">
+                <strong className="block text-amber-950">არ გადარიცხოთ თანხა წინასწარ</strong>
+                არასდროს ჩარიცხოთ ჯილდო წინასწარ არც საბანკო ბარათზე და არც სწრაფი გადახდის აპარატით.
+              </div>
+              <div className="rounded-xl bg-white/70 border border-amber-200/80 p-3">
+                <strong className="block text-amber-950">ჯილდო მხოლოდ პირისპირ</strong>
+                ჯილდო გადაეცით მხოლოდ მას შემდეგ, რაც ცხოველს პირადად ნახავთ და ჩაიბარებთ.
+              </div>
+              <div className="rounded-xl bg-white/70 border border-amber-200/80 p-3">
+                <strong className="block text-amber-950">მოითხოვეთ ფოტო/ვიდეო დასტური</strong>
+                შეხვედრამდე სთხოვეთ მპოვნელს ახალი ფოტოს ან მოკლე ვიდეოს გამოგზავნა კონკრეტული ნიშნით.
+              </div>
+            </div>
+          </div>
 
-            {/* Section 1: Posting Rules */}
-            <section className="bg-white p-6 sm:p-8 rounded-3xl border border-[var(--mist)]/70 shadow-xs space-y-4">
-              <h2 className="text-lg sm:text-xl font-bold font-display text-[var(--ink)] flex items-center gap-2">
-                <span>📝</span>
-                <span>1. განცხადების განთავსების წესები</span>
+          {/* 3-Column Rules Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Section 1 */}
+            <section className="rounded-2xl border border-[var(--mist)]/85 bg-white p-5 shadow-2xs space-y-3">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink)] border-b border-[var(--mist)]/60 pb-2.5">
+                1. განთავსების წესები
               </h2>
-              <ul className="list-disc pl-5 space-y-2 text-[var(--ink-soft)]">
+              <ul className="space-y-2 text-xs sm:text-sm leading-relaxed text-[var(--ink-soft)]">
                 <li>
-                  <strong>მხოლოდ უანგარო დახმარება და გაჩუქება:</strong> piu.ge-ზე კატეგორიულად <strong>იკრძალება ცხოველებით კომერციული ვაჭრობა</strong> და გასაყიდი განცხადებების განთავსება. საიტი ემსახურება მხოლოდ დაკარგულ, ნაპოვნ და უსასყიდლოდ ჩუქებად ცხოველებს.
+                  <strong className="text-[var(--ink)]">არაკომერციული პლატფორმა:</strong> იკრძალება ცხოველებით ვაჭრობა და გასაყიდი განცხადებები. დაშვებულია მხოლოდ დაკარგული, ნაპოვნი და უსასყიდლოდ გასაჩუქებელი ცხოველები.
                 </li>
                 <li>
-                  <strong>ზუსტი ლოკაცია:</strong> მიუთითეთ რაც შეიძლება ზუსტი ადგილი რუკაზე, სადაც ცხოველი ბოლოს ნახეთ, რათა მეზობლებმა და მიმდებარედ მყოფმა ადამიანებმა დროულად შენიშნონ.
+                  <strong className="text-[var(--ink)]">ზუსტი ლოკაცია და რეალური ფოტო:</strong> მიუთითეთ რეალური ფოტო და ზუსტი ადგილი რუკაზე.
                 </li>
                 <li>
-                  <strong>რეალური ფოტოები:</strong> ატვირთეთ ცხოველის მკაფიო, რეალური ფოტო. არ გამოიყენოთ ინტერნეტიდან აღებული უცხო სურათები.
-                </li>
-                <li>
-                  <strong>სპამის აკრძალვა:</strong> 1 მომხმარებლის მიერ ერთი და იმავე ცხოველის განცხადების ხელოვნურად გამრავლება (დუბლიკატები) იკრძალება.
+                  <strong className="text-[var(--ink)]">დუბლიკატების გარეშე:</strong> ერთი და იმავე ცხოველის განცხადების ხელოვნურად გამრავლება იკრძალება.
                 </li>
               </ul>
             </section>
 
-            {/* Section 2: Safe Meetings */}
-            <section className="bg-white p-6 sm:p-8 rounded-3xl border border-[var(--mist)]/70 shadow-xs space-y-4">
-              <h2 className="text-lg sm:text-xl font-bold font-display text-[var(--ink)] flex items-center gap-2">
-                <span>🤝</span>
-                <span>2. უსაფრთხო შეხვედრა და ცხოველის გადაცემა</span>
+            {/* Section 2 */}
+            <section className="rounded-2xl border border-[var(--mist)]/85 bg-white p-5 shadow-2xs space-y-3">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink)] border-b border-[var(--mist)]/60 pb-2.5">
+                2. უსაფრთხო შეხვედრა
               </h2>
-              <ul className="list-disc pl-5 space-y-2 text-[var(--ink-soft)]">
+              <ul className="space-y-2 text-xs sm:text-sm leading-relaxed text-[var(--ink-soft)]">
                 <li>
-                  <strong>შეხვედრის ადგილი:</strong> მპოვნელთან ან ახალ პატრონთან შეხვედრა დაგეგმეთ <strong>ხალხმრავალ, განათებულ ადგილას</strong> (მაგალითად: ვეტერინარულ კლინიკასთან, სავაჭრო ცენტრთან ან მეტროსადგურთან).
+                  <strong className="text-[var(--ink)]">საჯარო ადგილი:</strong> შეხვედრა დაგეგმეთ განათებულ, ხალხმრავალ ადგილას (მაგ. ვეტერინარულ კლინიკასთან ან მეტროსთან).
                 </li>
                 <li>
-                  <strong>ჩიპის შემოწმება:</strong> თუ იპოვეთ დაკარგული ცხოველი, უახლოეს ვეტ-კლინიკაში შეგიძლიათ <strong>უფასოდ დაასკანეროთ ჩიპი</strong>, სადაც ჩაწერილია პატრონის ნომერი.
+                  <strong className="text-[var(--ink)]">ჩიპის უფასო შემოწმება:</strong> უახლოეს ვეტ-კლინიკაში შესაძლებელია ჩიპის უფასო სკანირება პატრონის იდენტიფიცირებისთვის.
                 </li>
                 <li>
-                  <strong>თან წაიყვანეთ ახლობელი:</strong> უცნობ პირთან შეხვედრისას რეკომენდებულია თან ახლდეს ოჯახის წევრი ან მეგობარი.
+                  <strong className="text-[var(--ink)]">თანმხლები პირი:</strong> უცნობ პირთან შეხვედრისას სასურველია თან გახლდეთ ოჯახის წევრი ან მეგობარი.
                 </li>
               </ul>
             </section>
 
-            {/* Section 3: Status Updates */}
-            <section className="bg-white p-6 sm:p-8 rounded-3xl border border-[var(--mist)]/70 shadow-xs space-y-4">
-              <h2 className="text-lg sm:text-xl font-bold font-display text-[var(--ink)] flex items-center gap-2">
-                <span>🎉</span>
-                <span>3. განცხადების სტატუსის განახლება</span>
-              </h2>
-              <p className="text-[var(--ink-soft)]">
-                როგორც კი თქვენი ცხოველი დაბრუნდება სახლში ან იპოვის ახალ ოჯახს, გთხოვთ დაუყოვნებლივ შეხვიდეთ{" "}
-                <Link href="/profile" className="text-[var(--moss)] underline font-semibold">
-                  პირად კაბინეტში
-                </Link>{" "}
-                და დააჭიროთ ღილაკს <strong>„🎉 ვიპოვეთ!“</strong> ან <strong>„🏡 გაჩუქდა!“</strong>.
-              </p>
-              <p className="text-xs text-[var(--ink-soft)]">
-                ეს რუკას გაათავისუფლებს უკვე მოგვარებული ამბებისგან და თქვენს ისტორიას გადაიტანს „ბედნიერ ისტორიებში“, რაც სხვებს იმედს მისცემს!
-              </p>
+            {/* Section 3 */}
+            <section className="rounded-2xl border border-[var(--mist)]/85 bg-white p-5 shadow-2xs space-y-3 flex flex-col justify-between">
+              <div className="space-y-3">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[var(--ink)] border-b border-[var(--mist)]/60 pb-2.5">
+                  3. სტატუსის განახლება
+                </h2>
+                <p className="text-xs sm:text-sm leading-relaxed text-[var(--ink-soft)]">
+                  როგორც კი ცხოველი დაუბრუნდება სახლს ან იპოვის ახალ ოჯახს, შედით{" "}
+                  <Link href="/profile" className="text-[var(--moss)] underline font-semibold">
+                    პირად კაბინეტში
+                  </Link>{" "}
+                  და დააჭირეთ ღილაკს <strong>„მონიშვნა ნაპოვნად“</strong> ან <strong>„მონიშვნა გაჩუქებულად“</strong>.
+                </p>
+                <p className="text-xs leading-relaxed text-[var(--ink-soft)]">
+                  ეს განტვირთავს აქტიურ რუკას და თქვენს შემთხვევას გადაიტანს ბედნიერი ისტორიების არქივში.
+                </p>
+              </div>
+
+              <Link
+                href="/profile"
+                className="inline-flex h-9.5 items-center justify-center rounded-xl bg-[var(--paper)] hover:bg-[var(--mist)]/50 border border-[var(--mist)] px-4 text-xs font-semibold text-[var(--ink)] transition"
+              >
+                პირად კაბინეტში გადასვლა →
+              </Link>
             </section>
           </div>
-        </main>
-      </div>
+        </div>
+      </main>
 
       <SiteFooter />
     </div>

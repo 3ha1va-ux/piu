@@ -1,7 +1,11 @@
-import { GEORGIA_CENTER, GEORGIA_ZOOM } from "@/data/listings-types";
+import {
+  GEORGIA_CENTER,
+  GEORGIA_ZOOM,
+  GEORGIA_ZOOM_MOBILE,
+} from "@/data/listings-types";
 
 /** Bump when default view changes so stale browser saves don't override. */
-const STORAGE_KEY = "ipove.georgiaView.v3";
+const STORAGE_KEY = "ipove.georgiaView.v5";
 
 /** Fixed camera: same zoom on every screen → Georgia looks the same size. */
 export type MapView = {
@@ -46,7 +50,18 @@ export function clearSavedMapView(): void {
 }
 
 export function resolveMapView(): MapView {
-  return readSavedMapView() ?? { center: GEORGIA_CENTER, zoom: GEORGIA_ZOOM };
+  const saved = readSavedMapView();
+  if (saved) return saved;
+
+  if (typeof window !== "undefined") {
+    const isMobile = window.innerWidth < 768;
+    return {
+      center: GEORGIA_CENTER,
+      zoom: isMobile ? GEORGIA_ZOOM_MOBILE : GEORGIA_ZOOM,
+    };
+  }
+
+  return { center: GEORGIA_CENTER, zoom: GEORGIA_ZOOM };
 }
 
 export function formatMapViewSnippet(view: MapView): string {

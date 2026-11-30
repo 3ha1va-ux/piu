@@ -91,9 +91,9 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
   const shareText = `🚨 ${tonePrefix} ${listing.animal} "${listing.name || "უცნობი"}" (${listing.place})! გთხოვთ დაგვეხმაროთ პოვნაში:`;
 
   return (
-    <article className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+    <article className="grid w-full gap-5 lg:grid-cols-[1.15fr_0.85fr] items-start">
       <div>
-        <div className="overflow-hidden rounded-2xl border border-moss/10 bg-white shadow-[0_16px_48px_rgba(20,32,28,0.08)]">
+        <div className="overflow-hidden rounded-2xl border border-moss/10 bg-white shadow-[0_8px_32px_rgba(20,32,28,0.06)]">
           {main ? (
             <div
               onClick={() => setLightboxOpen(true)}
@@ -109,7 +109,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               <img
                 src={main}
                 alt={listing.name}
-                className="h-[320px] w-full object-cover md:h-[420px] transition-transform duration-300 group-hover:scale-[1.01]"
+                className="h-[280px] w-full object-cover md:h-[380px] transition-transform duration-300 group-hover:scale-[1.01]"
               />
               <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-xs text-white text-xs font-medium flex items-center gap-1.5 opacity-90 group-hover:opacity-100 transition shadow-xs pointer-events-none">
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -119,12 +119,12 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               </span>
             </div>
           ) : (
-            <div className="flex h-[280px] items-center justify-center bg-mist text-moss">
+            <div className="flex h-[260px] items-center justify-center bg-mist text-moss">
               ფოტო არ არის
             </div>
           )}
           {photos.length > 1 ? (
-            <div className="grid grid-cols-4 gap-2 p-3">
+            <div className="grid grid-cols-4 gap-2 p-2.5">
               {photos.slice(0, 4).map((src, i) => (
                 <button
                   key={`${listing.id}-${src}-${i}`}
@@ -137,7 +137,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
                   }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="h-20 w-full object-cover" />
+                  <img src={src} alt="" className="h-16 w-full object-cover" />
                 </button>
               ))}
             </div>
@@ -145,10 +145,12 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         </div>
       </div>
 
-      <div className="rounded-2xl border border-moss/10 bg-white/95 p-6 shadow-[0_16px_48px_rgba(20,32,28,0.08)] md:p-8">
+      <div className="rounded-2xl border border-moss/10 bg-white/95 p-5 shadow-[0_8px_32px_rgba(20,32,28,0.06)] md:p-6">
         {(listing.status === "resolved" || listing.status === "adopted") && (
-          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-900">
-            <span className="text-lg">🎉</span>
+          <div className="mb-3.5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-emerald-900">
+            <svg className="h-4 w-4 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M5 13l4 4L19 7" />
+            </svg>
             <span>
               {listing.status === "adopted"
                 ? "ეს განცხადება წარმატებით დასრულდა — ცხოველმა იპოვა ახალი ოჯახი!"
@@ -162,22 +164,18 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         >
           {visual.caption}
         </p>
-        <h1 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold text-ink md:text-4xl">
+        <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-semibold text-ink md:text-3xl">
           {listing.name}
         </h1>
-        <p className="mt-2 text-lg text-ink-soft">{listing.place}</p>
+        <p className="mt-1 text-sm sm:text-base text-ink-soft">{listing.place}</p>
 
         {listing.description ? (
-          <p className="mt-5 leading-relaxed text-ink-soft">
+          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
             {listing.description}
           </p>
-        ) : (
-          <p className="mt-5 text-sm text-ink-soft">
-            დეტალური აღწერა ამ განცხადებაზე ჯერ არ არის მითითებული.
-          </p>
-        )}
+        ) : null}
 
-        <dl className="mt-6 space-y-3 border-t border-moss/10 pt-5 text-sm">
+        <dl className="mt-4 space-y-2 border-t border-moss/10 pt-3.5 text-xs sm:text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-ink-soft">ცხოველი</dt>
             <dd className="font-medium text-ink">{listing.animal}</dd>
@@ -259,7 +257,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         {listing.videoUrl ? (
           <video
             controls
-            className="mt-5 w-full rounded-xl bg-black"
+            className="mt-4 w-full rounded-xl bg-black"
             src={listing.videoUrl}
           />
         ) : null}
@@ -267,13 +265,13 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (
           <a
             href={`tel:${listing.contactPhone}`}
-            className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-moss px-5 font-semibold text-white transition hover:bg-leaf"
+            className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-xl bg-moss px-5 text-sm font-semibold text-white transition hover:bg-leaf"
           >
             დარეკვა · {listing.contactPhone}
           </a>
         ) : null}
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-2.5 flex gap-2">
           <Link
             href={`/?focus=${encodeURIComponent(listing.id)}`}
             onClick={() => {
@@ -283,14 +281,14 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
                 /* ignore */
               }
             }}
-            className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-moss/20 bg-white px-4 text-xs sm:text-sm font-semibold text-ink transition hover:bg-paper"
+            className="inline-flex h-10 flex-1 items-center justify-center rounded-xl border border-moss/20 bg-white px-4 text-xs sm:text-sm font-semibold text-ink transition hover:bg-paper"
           >
             რუკაზე ნახვა
           </Link>
           <button
             type="button"
             onClick={() => setPosterOpen(true)}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-moss/20 bg-white px-4 text-xs sm:text-sm font-semibold text-ink transition hover:bg-paper active:scale-95 touch-manipulation"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-moss/20 bg-white px-3.5 text-xs sm:text-sm font-semibold text-ink transition hover:bg-paper active:scale-95 touch-manipulation cursor-pointer"
             title="სამძებრო პოსტერის ამობეჭდვა"
           >
             <svg className="w-4 h-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -298,36 +296,31 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
             </svg>
             <span>პოსტერი</span>
           </button>
+          <a
+            href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 px-3.5 text-xs sm:text-sm font-semibold text-blue-900 transition"
+            title="Google Maps-ში ნავიგაცია"
+          >
+            <svg className="w-4 h-4 text-[#4285F4] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+            </svg>
+            <span>ნავიგაცია ↗</span>
+          </a>
         </div>
 
-        {/* Google Maps Turn-by-Turn Navigation */}
-        <a
-          href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2.5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 text-blue-900 font-semibold text-xs sm:text-sm transition shadow-xs group"
-          title="Google Maps-ში ნავიგაცია თქვენი მდებარეობიდან"
-        >
-          <svg className="w-5 h-5 text-[#4285F4] shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-          </svg>
-          <span>Google Maps-ით მისვლა (ნავიგაცია)</span>
-          <span className="text-xs text-blue-600 font-normal">↗</span>
-        </a>
-
-        {/* Social Viral Share Section */}
-        <div className="mt-5 rounded-2xl bg-white p-4 border border-moss/10 shadow-xs space-y-2.5">
-          <p className="text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5">
-            <span>📢</span>
-            <span>გააზიარეთ სოციალურ ქსელებში — დაეხმარეთ პოვნაში!</span>
+        {/* Social Share Section */}
+        <div className="mt-3.5 rounded-xl bg-[var(--paper)]/60 p-3 border border-moss/10 space-y-2">
+          <p className="text-xs font-semibold text-[var(--ink)]">
+            გააზიარეთ სოციალურ ქსელებში — დაეხმარეთ პოვნაში:
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Facebook Share */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <a
               href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1877F2] text-white text-xs font-semibold hover:opacity-90 transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:opacity-90 transition"
               title="Facebook-ზე გაზიარება"
             >
               <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
@@ -336,38 +329,35 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               <span>Facebook</span>
             </a>
 
-            {/* Viber */}
             <a
               href={`viber://forward?text=${encodeURIComponent(shareText + " " + shareUrl)}`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#7360F2] text-white text-xs font-semibold hover:opacity-90 transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#7360F2] text-white text-xs font-semibold hover:opacity-90 transition"
               title="Viber-ში გაგზავნა"
             >
-              <span>🟣 Viber</span>
+              <span>Viber</span>
             </a>
 
-            {/* WhatsApp */}
             <a
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + " " + shareUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#25D366] text-white text-xs font-semibold hover:opacity-90 transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] text-white text-xs font-semibold hover:opacity-90 transition"
               title="WhatsApp-ში გაგზავნა"
             >
-              <span>🟢 WhatsApp</span>
+              <span>WhatsApp</span>
             </a>
 
-            {/* Copy Link */}
             <button
               type="button"
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--mist)] hover:bg-[var(--paper)] text-[var(--ink)] text-xs font-medium transition"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--paper)] text-[var(--ink)] text-xs font-medium transition cursor-pointer"
             >
-              <span>{copied ? "✓ დაკოპირდა!" : "🔗 ლინკის კოპირება"}</span>
+              <span>{copied ? "✓ დაკოპირდა" : "ბმულის კოპირება"}</span>
             </button>
           </div>
         </div>
 
-        <p className="mt-5 text-xs text-ink-soft">
+        <p className="mt-3 text-[11px] tabular-nums text-ink-soft">
           კოორდინატები: {listing.lat.toFixed(5)}, {listing.lng.toFixed(5)}
         </p>
 

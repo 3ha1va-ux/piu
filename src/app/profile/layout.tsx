@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "ჩემი განცხადებები",
-  description: "მართეთ თქვენი განცხადებები piu.ge-ზე.",
+  title: "პირადი კაბინეტი",
+  description: "მართეთ თქვენი პროფილი და განცხადებები piu.ge-ზე.",
   robots: {
     index: false,
     follow: false,

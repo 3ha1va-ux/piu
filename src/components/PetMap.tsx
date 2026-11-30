@@ -16,6 +16,7 @@ import {
   GEORGIA_MAX_BOUNDS,
   GEORGIA_MAX_BOUNDS_VISCOSITY,
   GEORGIA_ZOOM,
+  GEORGIA_ZOOM_MOBILE,
 } from "@/data/listings-types";
 import type { MapBBox, ServerCluster, ToneCounts } from "@/data/listings-types";
 import { resolveMapView } from "@/lib/mapFrame";
@@ -887,19 +888,30 @@ export default function PetMap({
 }: PetMapProps) {
   const ready = useClientReady();
   const hasFocusBoot = Boolean(pinnedListing || focusTarget);
-  const [boot] = useState(() => ({
-    center: (pinnedListing
-      ? [pinnedListing.lat, pinnedListing.lng]
-      : focusTarget
-        ? [focusTarget.lat, focusTarget.lng]
-        : GEORGIA_CENTER) as [number, number],
-    zoom: pinnedListing || focusTarget ? 15 : GEORGIA_ZOOM,
-    key:
+  const [boot] = useState(() => {
+    const isClient = typeof window !== "undefined";
+    const isMobile = isClient && window.innerWidth < 768;
+    const initialZoom =
       pinnedListing || focusTarget
-        ? `boot-${(pinnedListing ?? focusTarget)!.id}`
-        : "ipove-georgia-map",
-    fitGeorgia: !hasFocusBoot,
-  }));
+        ? 15
+        : isMobile
+          ? GEORGIA_ZOOM_MOBILE
+          : GEORGIA_ZOOM;
+
+    return {
+      center: (pinnedListing
+        ? [pinnedListing.lat, pinnedListing.lng]
+        : focusTarget
+          ? [focusTarget.lat, focusTarget.lng]
+          : GEORGIA_CENTER) as [number, number],
+      zoom: initialZoom,
+      key:
+        pinnedListing || focusTarget
+          ? `boot-${(pinnedListing ?? focusTarget)!.id}`
+          : "ipove-georgia-map",
+      fitGeorgia: !hasFocusBoot,
+    };
+  });
 
   if (!ready) {
     return (
@@ -920,8 +932,10 @@ export default function PetMap({
       zoom={boot.zoom}
       className="h-full w-full"
       zoomControl={false}
-      attributionControl={true}
-      minZoom={6.5}
+      attributionControl={false}
+      zoomSnap={0.1}
+      zoomDelta={0.5}
+      minZoom={6.0}
       maxZoom={19}
       maxBounds={GEORGIA_MAX_BOUNDS}
       maxBoundsViscosity={GEORGIA_MAX_BOUNDS_VISCOSITY}
@@ -931,7 +945,6 @@ export default function PetMap({
         subdomains={["a", "b", "c"]}
         maxZoom={19}
         maxNativeZoom={19}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
       <ZoomControl position="bottomright" />
       <UserLocationControl />

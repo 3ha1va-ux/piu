@@ -63,7 +63,7 @@ export default function VirtualListingList({
   const virtualizer = useVirtualizer({
     count: visibleItems.length + (hasMore ? 1 : 0),
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 72,
+    estimateSize: () => 62,
     overscan: 8,
     getItemKey: (index) =>
       index < visibleItems.length
@@ -149,7 +149,7 @@ export default function VirtualListingList({
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={selected ? "true" : undefined}
-              className={`absolute left-0 top-0 flex w-full items-center gap-3 border-b border-moss/8 px-5 py-2.5 text-left transition ${
+              className={`absolute left-0 top-0 flex w-full items-center gap-2.5 border-b border-moss/8 px-4 py-1.5 text-left transition cursor-pointer ${
                 selected
                   ? "bg-mist z-[1] shadow-[inset_3px_0_0_0_var(--moss)]"
                   : "hover:bg-paper/90"
@@ -164,15 +164,15 @@ export default function VirtualListingList({
                 <img
                   src={icon}
                   alt=""
-                  width={40}
-                  height={40}
+                  width={38}
+                  height={38}
                   loading="lazy"
                   decoding="async"
-                  className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-moss/10"
+                  className="h-9.5 w-9.5 shrink-0 rounded-lg object-cover ring-1 ring-moss/10"
                 />
               ) : (
                 <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
+                  className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
                   style={{ backgroundColor: visual.background }}
                   aria-hidden
                 >
@@ -180,11 +180,18 @@ export default function VirtualListingList({
                 </span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-semibold text-ink">
+                <span className="block truncate text-[14px] font-semibold leading-tight text-ink">
                   {item.name}
                 </span>
-                <span className="mt-0.5 block truncate text-[13px] leading-snug text-ink-soft">
-                  {visual.caption} · {item.place}
+                <span className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] leading-snug text-ink-soft">
+                  <span
+                    className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: visual.color }}
+                    aria-hidden
+                  />
+                  <span className="truncate">
+                    {visual.caption} · {item.place}
+                  </span>
                 </span>
               </span>
             </button>

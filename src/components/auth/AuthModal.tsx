@@ -11,7 +11,9 @@ export default function AuthModal() {
 
 function AuthModalContent() {
   const {
+    authError,
     closeAuthModal,
+    clearAuthError,
     sendEmailOtp,
     verifyEmailOtp,
     loginWithGoogle,
@@ -20,10 +22,15 @@ function AuthModalContent() {
   const [step, setStep] = useState<"email" | "otp">("email");
   const [email, setEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<
+    "google" | "email" | "otp" | null
+  >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
+
+  const isSubmitting = submittingAction !== null;
+  const displayedError = errorMessage || authError;
 
   // Close modal on Escape key press
   useEffect(() => {
@@ -46,12 +53,16 @@ function AuthModalContent() {
   }, [countdown]);
 
   const handleGoogleClick = async () => {
-    setIsSubmitting(true);
+    setSubmittingAction("google");
     setErrorMessage(null);
+    setSuccessMessage(null);
+    clearAuthError();
     const res = await loginWithGoogle();
-    setIsSubmitting(false);
-    if (!res.ok && res.error) {
-      setErrorMessage(res.error);
+    if (!res.ok) {
+      setSubmittingAction(null);
+      if (res.error) {
+        setErrorMessage(res.error);
+      }
     }
   };
 
@@ -63,14 +74,17 @@ function AuthModalContent() {
       return;
     }
 
-    setIsSubmitting(true);
+    setSubmittingAction("email");
     setErrorMessage(null);
     setSuccessMessage(null);
+    clearAuthError();
 
     const res = await sendEmailOtp(cleanEmail);
-    setIsSubmitting(false);
+    setSubmittingAction(null);
 
     if (res.ok) {
+      setEmail(cleanEmail);
+      setOtpCode("");
       setStep("otp");
       setCountdown(60);
       setSuccessMessage(`შესვლის ბმული / კოდი გაიგზავნა: ${cleanEmail}`);
@@ -81,17 +95,18 @@ function AuthModalContent() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = otpCode.trim();
-    if (!cleanCode || cleanCode.length < 6) {
-      setErrorMessage("გთხოვთ შეიყვანოთ 6-ნიშნა კოდი.");
+    const cleanCode = otpCode.replace(/\D+/g, "");
+    if (cleanCode.length < 6 || cleanCode.length > 8) {
+      setErrorMessage("გთხოვთ შეიყვანოთ მეილში მიღებული 6 ან 8-ნიშნა კოდი.");
       return;
     }
 
-    setIsSubmitting(true);
+    setSubmittingAction("otp");
     setErrorMessage(null);
+    clearAuthError();
 
     const res = await verifyEmailOtp(email, cleanCode);
-    setIsSubmitting(false);
+    setSubmittingAction(null);
 
     if (res.ok) {
       setSuccessMessage("ავტორიზაცია წარმატებით დასრულდა!");
@@ -102,10 +117,11 @@ function AuthModalContent() {
 
   const handleResend = async () => {
     if (countdown > 0 || isSubmitting) return;
-    setIsSubmitting(true);
+    setSubmittingAction("email");
     setErrorMessage(null);
-    const res = await sendEmailOtp(email.trim());
-    setIsSubmitting(false);
+    clearAuthError();
+    const res = await sendEmailOtp(email.trim().toLowerCase());
+    setSubmittingAction(null);
 
     if (res.ok) {
       setCountdown(60);
@@ -146,27 +162,27 @@ function AuthModalContent() {
             </svg>
           </div>
           <h2 id="auth-modal-title" className="text-2xl font-bold font-display text-[var(--ink)] tracking-tight">
-            {step === "email" ? "შესვლა piu.ge-ზე" : "ერთჯერადი კოდი"}
+            {step === "email" ? "შესვლა და რეგისტრაცია" : "ერთჯერადი კოდი"}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--ink-soft)] mt-1.5 leading-relaxed">
             {step === "email"
-              ? "აირჩიეთ სასურველი მეთოდი სწრაფი და უსაფრთხო ავტორიზაციისთვის"
-              : `გამოგზავნილია მეილზე: ${email}. შეგიძლიათ პირდაპირ დააჭიროთ მეილის ბმულს ან ჩაწეროთ 6-ნიშნა კოდი.`}
+              ? "აირჩიეთ სასურველი მეთოდი — ახალი ანგარიში ავტომატურად შეიქმნება"
+              : `გამოგზავნილია მეილზე: ${email}. შეგიძლიათ დააჭიროთ მეილის ბმულს ან შეიყვანოთ ერთჯერადი კოდი.`}
           </p>
         </div>
 
         {/* Error message */}
-        {errorMessage && (
+        {displayedError && (
           <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm leading-relaxed flex items-start gap-2">
             <svg className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
-            <span>{errorMessage}</span>
+            <span>{displayedError}</span>
           </div>
         )}
 
         {/* Success message */}
-        {successMessage && !errorMessage && (
+        {successMessage && !displayedError && (
           <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm leading-relaxed flex items-start gap-2">
             <svg className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -175,10 +191,10 @@ function AuthModalContent() {
           </div>
         )}
 
-        {/* STEP 1: Google 1-Click + Email */}
+        {/* STEP 1: Google OAuth + Email */}
         {step === "email" && (
           <div className="space-y-4">
-            {/* Primary Google 1-Click Login */}
+            {/* Primary Google OAuth Login */}
             <button
               onClick={handleGoogleClick}
               disabled={isSubmitting}
@@ -203,7 +219,11 @@ function AuthModalContent() {
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                 />
               </svg>
-              <span>Google-ით შესვლა (1-Click)</span>
+              <span>
+                {submittingAction === "google"
+                  ? "გადამისამართება Google-ზე..."
+                  : "Google-ით შესვლა"}
+              </span>
             </button>
 
             <div className="relative flex py-1 items-center">
@@ -241,34 +261,38 @@ function AuthModalContent() {
                 disabled={isSubmitting || !email.trim()}
                 className="w-full h-12 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-sm sm:text-base font-semibold transition shadow-md shadow-[var(--moss)]/15 active:scale-[0.99] touch-manipulation disabled:opacity-50"
               >
-                {isSubmitting ? "იგზავნება..." : "შესვლის ბმულის მიღება"}
+                {submittingAction === "email" ? "იგზავნება..." : "შესვლის ბმულის მიღება"}
               </button>
             </form>
           </div>
         )}
 
-        {/* STEP 2: Enter 6-digit OTP */}
+        {/* STEP 2: Enter 6-8 digit OTP */}
         {step === "otp" && (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div className="p-3.5 rounded-2xl bg-[var(--paper)] text-xs text-[var(--ink-soft)] leading-relaxed text-center">
-              💡 შეამოწმეთ თქვენი ელფოსტა: შეგიძლიათ <strong>პირდაპირ დააჭიროთ მეილში მოსულ ბმულს</strong> და საიტი წამში გაიხსნება, ან შეიყვანოთ კოდი:
+              💡 შეამოწმეთ თქვენი ელფოსტა (მათ შორის Spam საქაღალდე): შეგიძლიათ <strong>პირდაპირ დააჭიროთ მეილში მოსულ ბმულს</strong>, ან შეიყვანოთ მიღებული კოდი:
             </div>
 
             <div>
               <label htmlFor="auth-otp" className="block text-xs font-semibold text-[var(--ink)] mb-1.5 text-center">
-                6-ნიშნა კოდი
+                ერთჯერადი კოდი (6–8 ციფრი)
               </label>
               <input
                 id="auth-otp"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={8}
                 autoFocus
-                placeholder="123456"
+                placeholder="კოდი მეილიდან"
                 value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\s+/g, ""))}
-                className="w-full tracking-[0.35em] text-center font-mono text-2xl font-bold h-14 px-4 rounded-xl border-2 border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/30 outline-none transition bg-white"
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D+/g, ""))}
+                className={`w-full text-center h-14 px-4 rounded-xl border-2 border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/30 outline-none transition bg-white ${
+                  otpCode
+                    ? "tracking-[0.28em] font-mono text-xl sm:text-2xl font-bold"
+                    : "tracking-normal text-sm sm:text-base font-medium"
+                }`}
               />
             </div>
 
@@ -277,7 +301,7 @@ function AuthModalContent() {
               disabled={isSubmitting || otpCode.trim().length < 6}
               className="w-full h-12 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-sm sm:text-base font-semibold transition shadow-md shadow-[var(--moss)]/15 active:scale-[0.99] touch-manipulation disabled:opacity-50"
             >
-              {isSubmitting ? "მოწმდება..." : "კოდით დადასტურება"}
+              {submittingAction === "otp" ? "მოწმდება..." : "კოდით დადასტურება"}
             </button>
 
             {/* Actions: Resend or Change Email */}
@@ -286,7 +310,10 @@ function AuthModalContent() {
                 type="button"
                 onClick={() => {
                   setStep("email");
+                  setOtpCode("");
                   setErrorMessage(null);
+                  setSuccessMessage(null);
+                  clearAuthError();
                 }}
                 className="text-[var(--ink-soft)] hover:text-[var(--ink)] underline transition"
               >

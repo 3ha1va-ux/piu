@@ -15,4 +15,5 @@ export {
   GEORGIA_MAX_BOUNDS,
   GEORGIA_MAX_BOUNDS_VISCOSITY,
   GEORGIA_ZOOM,
+  GEORGIA_ZOOM_MOBILE,
 } from "./listings-types";

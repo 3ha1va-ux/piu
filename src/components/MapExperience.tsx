@@ -73,9 +73,6 @@ const ANIMAL_OPTIONS: { value: AnimalType; label: string }[] = [
   { value: "კატა", label: "კატა" },
 ];
 
-const PIN_CLIP =
-  "path('M6 16 C6 16 1 10 1 5.5 C1 2.5 3.2 0.5 6 0.5 C8.8 0.5 11 2.5 11 5.5 C11 10 6 16 6 16 Z')";
-
 function toggleInList<T>(list: T[], value: T): T[] {
   return list.includes(value)
     ? list.filter((item) => item !== value)
@@ -124,6 +121,21 @@ function FilterCheck({ on, color }: { on: boolean; color: string }) {
   );
 }
 
+function getUserInitials(name?: string, email?: string): string {
+  const source = (name || "").trim();
+  if (source) {
+    const parts = source.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      const first = [...parts[0]!][0] || "";
+      const second = [...parts[1]!][0] || "";
+      return `${first}${second}`.toUpperCase();
+    }
+    return ([...source][0] || "U").toUpperCase();
+  }
+  const emailChar = [...(email || "").trim()][0];
+  return (emailChar || "U").toUpperCase();
+}
+
 function FilterFields({
   toneFilters,
   animalFilters,
@@ -138,12 +150,12 @@ function FilterFields({
   dense?: boolean;
 }) {
   return (
-    <div className={dense ? "space-y-5" : "space-y-5"}>
+    <div className={dense ? "space-y-4" : "space-y-3"}>
       <fieldset>
-        <legend className="text-[13px] font-semibold tracking-wide text-ink-soft">
+        <legend className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
           სტატუსი
         </legend>
-        <ul className={`mt-2.5 ${dense ? "grid grid-cols-1 gap-2" : "flex flex-col gap-1.5"}`}>
+        <ul className={`mt-1.5 ${dense ? "grid grid-cols-1 gap-2" : "flex flex-col gap-1"}`}>
           {TONE_OPTIONS.map(({ value, label }) => {
             const checked = toneFilters.includes(value);
             const color = TONE_COLORS[value].pin;
@@ -153,15 +165,15 @@ function FilterFields({
                   type="button"
                   onClick={() => onTone(value)}
                   aria-pressed={checked}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition ${
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13.5px] font-medium transition cursor-pointer ${
                     checked
-                      ? "bg-mist/80 text-ink"
+                      ? "bg-mist/85 text-ink"
                       : "text-ink-soft hover:bg-paper hover:text-ink"
-                  } ${dense ? "border border-moss/10 bg-paper/70 py-3.5" : ""}`}
+                  } ${dense ? "border border-moss/10 bg-paper/70 py-3 text-[15px]" : ""}`}
                 >
                   <FilterCheck on={checked} color={color} />
                   <span
-                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: color }}
                     aria-hidden
                   />
@@ -174,14 +186,10 @@ function FilterFields({
       </fieldset>
 
       <fieldset>
-        <legend className="text-[13px] font-semibold tracking-wide text-ink-soft">
+        <legend className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
           ცხოველი
         </legend>
-        <ul
-          className={`mt-2.5 ${
-            dense ? "grid grid-cols-2 gap-2" : "flex flex-col gap-1.5"
-          }`}
-        >
+        <ul className="mt-1.5 grid grid-cols-2 gap-1.5">
           {ANIMAL_OPTIONS.map(({ value, label }) => {
             const checked = animalFilters.includes(value);
             const color = ANIMAL_COLORS[value];
@@ -191,15 +199,15 @@ function FilterFields({
                   type="button"
                   onClick={() => onAnimal(value)}
                   aria-pressed={checked}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] font-medium transition ${
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[13.5px] font-medium transition cursor-pointer ${
                     checked
-                      ? "bg-mist/80 text-ink"
+                      ? "bg-mist/85 text-ink"
                       : "text-ink-soft hover:bg-paper hover:text-ink"
-                  } ${dense ? "border border-moss/10 bg-paper/70 py-3.5" : ""}`}
+                  } ${dense ? "border border-moss/10 bg-paper/70 py-3 text-[15px]" : ""}`}
                 >
                   <FilterCheck on={checked} color={color} />
                   <span
-                    className="inline-block h-2.5 w-2.5 shrink-0"
+                    className="inline-block h-2 w-2 shrink-0"
                     style={
                       value === "ძაღლი"
                         ? {
@@ -209,9 +217,9 @@ function FilterFields({
                         : {
                             width: 0,
                             height: 0,
-                            borderLeft: "5px solid transparent",
-                            borderRight: "5px solid transparent",
-                            borderTop: `9px solid ${color}`,
+                            borderLeft: "4.5px solid transparent",
+                            borderRight: "4.5px solid transparent",
+                            borderTop: `8px solid ${color}`,
                             backgroundColor: "transparent",
                           }
                     }
@@ -237,7 +245,11 @@ function NavIcon({ children }: { children: ReactNode }) {
 }
 
 export default function MapExperience() {
-  const { user, openAuthModal } = useUserAuth();
+  const { user, openAuthModal, logout } = useUserAuth();
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const showAvatarImage = Boolean(
+    user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,
+  );
   const [toneFilters, setToneFilters] = useState<ListingTone[]>([...ALL_TONES]);
   const [animalFilters, setAnimalFilters] =
     useState<AnimalType[]>([...ALL_ANIMALS]);
@@ -578,24 +590,27 @@ export default function MapExperience() {
       </div>
 
       <div className="pointer-events-none absolute inset-0 z-10">
-        {/* Top chrome — pointer-events only on controls so sidebar brand stays clickable */}
+        {/* Top chrome — unified floating control bar */}
         <header
-          className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] transition-[padding] duration-300 md:px-8 md:pt-5 ${
-            sidebarOpen ? "md:pl-[21rem]" : "md:pl-8"
+          className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] transition-[padding] duration-300 md:px-6 md:pt-4 ${
+            sidebarOpen ? "md:pl-[21rem]" : "md:pl-6"
           }`}
         >
-          <div className="pointer-events-auto flex items-start gap-2 md:justify-end md:gap-3">
+          <div className="pointer-events-auto flex items-center gap-2 md:justify-end">
+            {/* Mobile Brand + Menu Trigger */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-2xl border border-moss/10 bg-white/95 px-3 font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-ink shadow-[0_8px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:hidden"
+              className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-ink/10 bg-white/95 px-3 font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:hidden"
               aria-label="მენიუს გახსნა"
             >
-              <svg className="w-4 h-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="h-4 w-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
               <span>piu.ge</span>
             </button>
+
+            {/* Sleek Search Capsule (42px height) */}
             <div className="min-w-0 flex-1 md:flex-none">
               <SearchConsole
                 variant="map"
@@ -604,102 +619,193 @@ export default function MapExperience() {
               />
             </div>
 
-            <Link
-              href="/rchevebi"
-              className="hidden h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-moss/10 bg-white/95 px-3.5 text-xs font-semibold text-ink shadow-[0_8px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:inline-flex"
+            {/* Segmented Quick Navigation Dock (42px height) */}
+            <nav
+              aria-label="სწრაფი ნავიგაცია"
+              className="hidden h-[42px] shrink-0 items-center rounded-xl border border-ink/10 bg-white/95 p-1 shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md lg:inline-flex"
             >
-              <span>💡</span>
-              <span>რჩევები</span>
-            </Link>
+              <Link
+                href="/dzieba"
+                className="inline-flex h-[32px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold text-ink-soft transition hover:bg-paper hover:text-ink"
+              >
+                <svg className="h-3.5 w-3.5 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path strokeLinecap="round" d="M20 20l-3.2-3.2" />
+                </svg>
+                <span>კატალოგი</span>
+              </Link>
+              <span className="mx-0.5 h-3.5 w-px bg-ink/10" aria-hidden />
+              <Link
+                href="/rchevebi"
+                className="inline-flex h-[32px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold text-ink-soft transition hover:bg-paper hover:text-ink"
+              >
+                <svg className="h-3.5 w-3.5 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+                <span>რჩევები</span>
+              </Link>
+            </nav>
 
+            {/* Primary CTA Button (42px height) */}
             <Link
               href="/gancxadeba"
-              className="hidden h-[42px] shrink-0 items-center rounded-xl bg-moss px-4 text-sm font-semibold text-white shadow-[0_8px_28px_rgba(31,74,58,0.28)] transition hover:bg-leaf md:inline-flex"
+              className="hidden h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-moss px-4 text-[13px] font-semibold text-white shadow-[0_6px_22px_rgba(31,74,58,0.28)] transition hover:bg-leaf active:scale-[0.99] md:inline-flex"
             >
-              დამატება
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+              </svg>
+              <span>დამატება</span>
             </Link>
 
-            {user ? (
-              <Link
-                href="/profile"
-                className="hidden h-[42px] shrink-0 items-center gap-2 rounded-xl border border-moss/10 bg-white/95 px-3.5 text-xs font-semibold text-ink shadow-[0_8px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:inline-flex"
-                title="ჩემი პროფილი"
-              >
-                <div className="w-5 h-5 rounded-full bg-moss text-white flex items-center justify-center font-bold text-[10px] uppercase">
-                  {user.name ? user.name[0] : user.email[0]}
-                </div>
-                <span className="max-w-[100px] truncate">{user.name || "პროფილი"}</span>
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={openAuthModal}
-                className="hidden h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-moss/10 bg-white/95 px-3.5 text-xs font-semibold text-ink shadow-[0_8px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:inline-flex"
-              >
-                <svg className="w-4 h-4 text-ink-soft" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
-                <span>შესვლა</span>
-              </button>
-            )}
-
-            {/* Desktop More Menu Dropdown */}
+            {/* Unified User Account & Navigation Capsule (Airbnb / Google Maps Pattern — 42px height) */}
             <div className="relative hidden md:block" ref={desktopMenuRef}>
-              <button
-                type="button"
-                onClick={() => setDesktopMenuOpen((v) => !v)}
-                className="h-[42px] w-[42px] flex items-center justify-center rounded-xl border border-moss/10 bg-white/95 text-ink shadow-[0_8px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white"
-                aria-label="დამატებითი მენიუ"
-                title="მენიუ"
-              >
-                <svg className="w-5 h-5 text-ink-soft" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => setDesktopMenuOpen((v) => !v)}
+                  className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-ink/10 bg-white/95 pl-2 pr-2.5 text-[13px] font-semibold text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:border-moss/25 hover:bg-white cursor-pointer"
+                  aria-label="პროფილი და მენიუ"
+                  aria-expanded={desktopMenuOpen}
+                >
+                  {showAvatarImage && user.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatarUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedAvatarUrl(user.avatarUrl || null)}
+                      className="h-6 w-6 rounded-full object-cover ring-1 ring-ink/10"
+                    />
+                  ) : (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-moss text-[10px] font-bold tracking-tight text-white">
+                      {getUserInitials(user.name, user.email)}
+                    </span>
+                  )}
+                  <span className="max-w-[110px] truncate">
+                    {user.name || user.email.split("@")[0]}
+                  </span>
+                  <svg
+                    className={`h-3.5 w-3.5 text-ink-soft transition-transform duration-150 ${
+                      desktopMenuOpen ? "rotate-180" : ""
+                    }`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openAuthModal}
+                  className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-ink/10 bg-white/95 px-3.5 text-[13px] font-semibold text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:border-moss/25 hover:bg-white cursor-pointer"
+                >
+                  <svg className="h-4 w-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span>შესვლა</span>
+                </button>
+              )}
 
-              {desktopMenuOpen && (
-                <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white p-2 shadow-2xl border border-[var(--mist)] text-xs font-medium z-50 animate-in fade-in duration-100 space-y-1">
-                  <Link
-                    href="/rchevebi"
-                    onClick={() => setDesktopMenuOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--paper)] text-[var(--ink)] transition"
-                  >
-                    <span>💡</span>
-                    <span>რჩევები & გზამკვლევი</span>
-                  </Link>
-                  <Link
-                    href="/istoriebi"
-                    onClick={() => setDesktopMenuOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--paper)] text-[var(--ink)] transition"
-                  >
-                    <span>📖</span>
-                    <span>ბედნიერი ისტორიები</span>
-                  </Link>
-                  <Link
-                    href="/profile"
-                    onClick={() => setDesktopMenuOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--paper)] text-[var(--ink)] transition"
-                  >
-                    <span>👤</span>
-                    <span>ჩემი პროფილი & განცხადებები</span>
-                  </Link>
-                  <div className="border-t border-[var(--mist)]/70 my-1 pt-1">
+              {desktopMenuOpen && user && (
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-ink/10 bg-white/98 p-2 text-xs font-medium shadow-[0_18px_44px_rgba(20,32,28,0.18)] backdrop-blur-md z-50 animate-in fade-in duration-100">
+                  <div className="flex items-center gap-2.5 border-b border-mist/80 px-3 py-2.5">
+                    {showAvatarImage && user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-ink/10"
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-moss text-xs font-bold text-white">
+                        {getUserInitials(user.name, user.email)}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-ink">
+                        {user.name || "მომხმარებელი"}
+                      </p>
+                      <p className="truncate text-[11px] text-ink-soft">
+                        {user.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="py-1 space-y-0.5">
+                    <Link
+                      href="/profile"
+                      onClick={() => setDesktopMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-ink transition hover:bg-paper"
+                    >
+                      <svg className="h-4 w-4 text-moss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                      </svg>
+                      <span>პირადი კაბინეტი & განცხადებები</span>
+                    </Link>
+                    <Link
+                      href="/dzieba"
+                      onClick={() => setDesktopMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-ink transition hover:bg-paper"
+                    >
+                      <svg className="h-4 w-4 text-moss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <circle cx="11" cy="11" r="6.5" />
+                        <path strokeLinecap="round" d="M20 20l-3.2-3.2" />
+                      </svg>
+                      <span>დეტალური ძებნა & კატალოგი</span>
+                    </Link>
+                    <Link
+                      href="/rchevebi"
+                      onClick={() => setDesktopMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-ink transition hover:bg-paper"
+                    >
+                      <svg className="h-4 w-4 text-moss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                      </svg>
+                      <span>რჩევები & გზამკვლევი</span>
+                    </Link>
+                  </div>
+
+                  <div className="border-t border-mist/80 py-1 space-y-0.5">
                     <Link
                       href="/wesebi"
                       onClick={() => setDesktopMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--paper)] text-[var(--ink-soft)] hover:text-[var(--ink)] transition"
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-ink-soft transition hover:bg-paper hover:text-ink"
                     >
-                      <span>🛡️</span>
+                      <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                      </svg>
                       <span>საიტის წესები</span>
                     </Link>
                     <Link
                       href="/privacy"
                       onClick={() => setDesktopMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--paper)] text-[var(--ink-soft)] hover:text-[var(--ink)] transition"
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-ink-soft transition hover:bg-paper hover:text-ink"
                     >
-                      <span>🔒</span>
+                      <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
                       <span>კონფიდენციალურობა</span>
                     </Link>
+                  </div>
+
+                  <div className="border-t border-mist/80 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDesktopMenuOpen(false);
+                        logout();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-red-600 transition hover:bg-red-50 cursor-pointer"
+                    >
+                      <svg className="h-4 w-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                      </svg>
+                      <span>გასვლა</span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -714,24 +820,35 @@ export default function MapExperience() {
           }`}
           aria-hidden={!sidebarOpen}
         >
-          <div className="shrink-0 px-5 pb-4 pt-6">
-            <button
-              type="button"
-              onClick={resetToHome}
-              className="relative z-40 font-[family-name:var(--font-display)] text-xl font-semibold tracking-tight text-ink transition hover:text-moss"
-              aria-label="piu.ge — მთავარ გვერდზე დაბრუნება"
-            >
-              piu.ge
-            </button>
-            <h1 className="mt-3 font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight text-ink md:text-[1.75rem]">
+          <div className="shrink-0 px-4 pb-3 pt-4">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={resetToHome}
+                className="relative z-40 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-ink transition hover:text-moss cursor-pointer"
+                aria-label="piu.ge — მთავარ გვერდზე დაბრუნება"
+              >
+                piu.ge
+              </button>
+              <Link
+                href="/dzieba"
+                className="inline-flex items-center gap-1 rounded-lg bg-paper px-2.5 py-1 text-[11px] font-semibold text-moss transition hover:bg-mist/70"
+              >
+                <span>კატალოგი</span>
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </Link>
+            </div>
+            <h1 className="mt-2 font-[family-name:var(--font-display)] text-xl font-semibold leading-tight text-ink">
               რუკაზე იპოვე
             </h1>
-            <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
               დაკარგული, ჩუქდება და ნაპოვნი — კატები და ძაღლები მთელ
               საქართველოში.
             </p>
 
-            <div className="mt-5">
+            <div className="mt-3">
               <FilterFields
                 toneFilters={toneFilters}
                 animalFilters={animalFilters}
@@ -740,9 +857,24 @@ export default function MapExperience() {
               />
             </div>
 
-            <p className="mt-5 text-[13px] font-medium text-ink-soft">
-              რუკაზე: {loading ? "…" : totalMatched} განცხადება
-            </p>
+            <div className="mt-3 flex items-center justify-between border-t border-moss/10 pt-2.5 text-xs">
+              <span className="font-medium text-ink-soft">
+                რუკაზე: <strong className="font-semibold text-ink">{loading ? "…" : totalMatched}</strong> განცხადება
+              </span>
+              {filtersRestricted ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToneFilters([...ALL_TONES]);
+                    setAnimalFilters([...ALL_ANIMALS]);
+                    handleSelect(null);
+                  }}
+                  className="font-semibold text-moss hover:underline cursor-pointer"
+                >
+                  გასუფთავება
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 border-t border-moss/10">
@@ -759,14 +891,12 @@ export default function MapExperience() {
             />
           </div>
 
-          <div className="shrink-0 border-t border-moss/10 px-4 py-2.5 text-[11px] text-ink-soft bg-paper/40 flex items-center justify-between">
-            <Link href="/rchevebi" className="hover:text-moss transition">💡 რჩევები</Link>
-            <span>•</span>
-            <Link href="/istoriebi" className="hover:text-moss transition">📖 ისტორიები</Link>
-            <span>•</span>
-            <Link href="/wesebi" className="hover:text-moss transition">🛡️ წესები</Link>
-            <span>•</span>
-            <Link href="/privacy" className="hover:text-moss transition">🔒 პოლიტიკა</Link>
+          <div className="shrink-0 border-t border-moss/10 bg-paper/50 px-3 py-2 text-[11px] font-medium text-ink-soft flex items-center justify-center gap-2.5">
+            <Link href="/rchevebi" className="hover:text-moss transition">რჩევები</Link>
+            <span className="text-ink-soft/40">·</span>
+            <Link href="/wesebi" className="hover:text-moss transition">წესები</Link>
+            <span className="text-ink-soft/40">·</span>
+            <Link href="/privacy" className="hover:text-moss transition">კონფიდენციალურობა</Link>
           </div>
         </aside>
 
@@ -792,35 +922,6 @@ export default function MapExperience() {
             />
           </svg>
         </button>
-
-        {/* Desktop legend */}
-        <div className="pointer-events-auto absolute bottom-8 right-8 hidden md:block">
-          <div className="rounded-lg bg-white/92 px-3 py-2.5 text-xs text-ink-soft shadow-md backdrop-blur-md">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-[16px] w-[12px]"
-                  style={{ backgroundColor: "#e23a3a", clipPath: PIN_CLIP }}
-                />
-                დაკარგული
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-[16px] w-[12px]"
-                  style={{ backgroundColor: "#e6b422", clipPath: PIN_CLIP }}
-                />
-                ჩუქდება
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="inline-block h-[16px] w-[12px]"
-                  style={{ backgroundColor: "#2f5f45", clipPath: PIN_CLIP }}
-                />
-                ნაპოვნი
-              </span>
-            </div>
-          </div>
-        </div>
 
         {/* Mobile filter sheet */}
         {filtersOpen ? (
@@ -912,7 +1013,7 @@ export default function MapExperience() {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-paper text-ink-soft hover:bg-mist transition"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full bg-paper text-ink-soft hover:bg-mist transition"
                   aria-label="დახურვა"
                 >
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -923,11 +1024,32 @@ export default function MapExperience() {
 
               <div className="overflow-y-auto p-4 space-y-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
                 <Link
+                  href="/dzieba"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-moss/10 text-moss">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <circle cx="11" cy="11" r="6.5" />
+                      <path strokeLinecap="round" d="M20 20l-3.2-3.2" />
+                    </svg>
+                  </span>
+                  <div>
+                    <p className="font-bold text-sm text-ink">დეტალური ძებნა & კატალოგი</p>
+                    <p className="text-xs text-ink-soft">ყველა განცხადების გაფილტვრა</p>
+                  </div>
+                </Link>
+
+                <Link
                   href="/rchevebi"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
                 >
-                  <span className="text-2xl">💡</span>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-moss/10 text-moss">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                    </svg>
+                  </span>
                   <div>
                     <p className="font-bold text-sm text-ink">რჩევები & გზამკვლევი</p>
                     <p className="text-xs text-ink-soft">მოქმედების გეგმა დაკარგვის ან პოვნისას</p>
@@ -935,23 +1057,15 @@ export default function MapExperience() {
                 </Link>
 
                 <Link
-                  href="/istoriebi"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
-                >
-                  <span className="text-2xl">📖</span>
-                  <div>
-                    <p className="font-bold text-sm text-ink">ბედნიერი ისტორიები</p>
-                    <p className="text-xs text-ink-soft">პატრონთან დაბრუნებული ცხოველები</p>
-                  </div>
-                </Link>
-
-                <Link
                   href="/profile"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
                 >
-                  <span className="text-2xl">👤</span>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-moss/10 text-moss">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </span>
                   <div>
                     <p className="font-bold text-sm text-ink">ჩემი პროფილი & განცხადებები</p>
                     <p className="text-xs text-ink-soft">განცხადებების მართვა, ვადის განახლება</p>
@@ -961,9 +1075,13 @@ export default function MapExperience() {
                 <Link
                   href="/wesebi"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
                 >
-                  <span className="text-2xl">🛡️</span>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-moss/10 text-moss">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  </span>
                   <div>
                     <p className="font-bold text-sm text-ink">საიტის წესები & უსაფრთხოება</p>
                     <p className="text-xs text-ink-soft">განთავსების პირობები და თაღლითობის პრევენცია</p>
@@ -973,9 +1091,13 @@ export default function MapExperience() {
                 <Link
                   href="/privacy"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
+                  className="flex items-center gap-3 p-3 rounded-2xl bg-paper/60 hover:bg-paper transition border border-mist/40 active:scale-[0.99]"
                 >
-                  <span className="text-2xl">🔒</span>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-moss/10 text-moss">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                  </span>
                   <div>
                     <p className="font-bold text-sm text-ink">კონფიდენციალურობა</p>
                     <p className="text-xs text-ink-soft">პერსონალურ მონაცემთა დაცვა</p>
@@ -1099,9 +1221,20 @@ export default function MapExperience() {
                 className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-ink-soft"
               >
                 <NavIcon>
-                  <div className="w-5 h-5 rounded-full bg-moss text-white flex items-center justify-center font-bold text-[9px] uppercase">
-                    {user.name ? user.name[0] : user.email[0]}
-                  </div>
+                  {showAvatarImage && user.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatarUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedAvatarUrl(user.avatarUrl || null)}
+                      className="h-5 w-5 rounded-full object-cover ring-1 ring-ink/15"
+                    />
+                  ) : (
+                    <div className="w-5 h-5 rounded-full bg-moss text-white flex items-center justify-center font-bold text-[9px] uppercase">
+                      {getUserInitials(user.name, user.email)}
+                    </div>
+                  )}
                 </NavIcon>
                 პროფილი
               </Link>
