@@ -15,6 +15,7 @@ import {
   saveListingVideo,
 } from "@/lib/userListingsStore";
 import { supabaseAdmin } from "@/lib/supabase";
+import { getR2PublicBaseUrl } from "@/lib/mediaStorage";
 
 export const runtime = "nodejs";
 
@@ -132,23 +133,25 @@ export async function POST(request: Request) {
 
     const userId = user.id;
 
-    // Anti-Spam Rate Limit: max 3 listings per 24 hours per user
+    // Anti-Spam Limit: max 3 active listings total per user
     try {
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { count } = await supabaseAdmin
         .from("listings")
         .select("id", { count: "exact", head: true })
         .eq("user_id", userId)
-        .gte("created_at", oneDayAgo);
+        .eq("status", "active");
 
       if (count !== null && count >= 3) {
         return NextResponse.json(
-          { error: "დღიური ლიმიტი ამოიწურა (მაქსიმუმ 3 განცხადება 24 საათში)." },
+          {
+            error:
+              "ერთ მომხმარებელს შეუძლია მაქსიმუმ 3 აქტიური განცხადების განთავსება. ახლის დასამატებლად დაასრულეთ ან წაშალეთ ძველი განცხადება პირად კაბინეტში.",
+          },
           { status: 429 },
         );
       }
     } catch (limitErr) {
-      console.warn("Rate limit check warning:", limitErr);
+      console.warn("Active listings limit check warning:", limitErr);
     }
 
     if (!isTone(toneRaw)) {
@@ -217,12 +220,10 @@ export async function POST(request: Request) {
     );
 
     const rawVideoUrl = String(form.get("videoUrl") ?? "").trim();
-    const supabaseBase = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
+    const r2Base = getR2PublicBaseUrl();
     let preuploadedVideoUrl: string | null = null;
     if (rawVideoUrl) {
-      const expectedPrefix = supabaseBase
-        ? `${supabaseBase}/storage/v1/object/public/pet-media/videos/${userId}/`
-        : null;
+      const expectedPrefix = r2Base ? `${r2Base}/videos/${userId}/` : null;
       if (expectedPrefix && rawVideoUrl.startsWith(expectedPrefix)) {
         preuploadedVideoUrl = rawVideoUrl;
       } else {
@@ -238,9 +239,9 @@ export async function POST(request: Request) {
       !preuploadedVideoUrl && videoRaw instanceof File && videoRaw.size > 0
         ? videoRaw
         : null;
-    if (video && video.size > 40_000_000) {
+    if (video && video.size > 20_000_000) {
       return NextResponse.json(
-        { error: "ვიდეო მაქსიმუმ 40MB უნდა იყოს" },
+        { error: "ვიდეო მაქსიმუმ 20MB უნდა იყოს" },
         { status: 400 },
       );
     }

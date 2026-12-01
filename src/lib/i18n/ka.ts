@@ -201,7 +201,7 @@ export const ka = {
     rewardPlaceholder: "მაგ: 200 ლარი",
     descriptionLabel: "აღწერა",
     descriptionPlaceholder: "განსაკუთრებული ნიშნები, ხასიათი, გარემოებები...",
-    step3Title: "3. ფოტოები (მაქს. 5)",
+    step3Title: "3. ფოტოები (მაქს. 4) & 1 ვიდეო",
     photoHint: "ფოტო ავტომატურად იკუმშება სწრაფი ატვირთვისთვის.",
     uploadPhotos: "ფოტოების არჩევა",
     uploading: "იტვირთება...",

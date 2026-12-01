@@ -169,7 +169,7 @@ const COPY: Record<
     errImageFilesOnly: "გთხოვთ აირჩიოთ სურათის ფაილები (JPG, PNG, WebP)",
     errMaxPhotos: "მაქსიმუმ 4 ფოტოს ატვირთვაა შესაძლებელი",
     errPhotoProcess: "ფოტოს დამუშავება ვერ მოხერხდა. სცადეთ სხვა ფოტო.",
-    errVideoMax: "ვიდეო მაქსიმუმ 40MB უნდა იყოს",
+    errVideoMax: "ვიდეო მაქსიმუმ 20MB უნდა იყოს",
     errRequiredFields: "შეავსე ყველა სავალდებულო ველი",
     errAuthRequired:
       "განცხადების გამოსაქვეყნებლად და სპამისგან დასაცავად საჭიროა ავტორიზაცია.",
@@ -220,7 +220,7 @@ const COPY: Record<
     videoLabel: "ვიდეო",
     optionalTag: "(არასავალდებულო)",
     addVideoTitle: "ვიდეოს დამატება",
-    videoSpec: "მაქს. 40MB • MP4, MOV",
+    videoSpec: "მაქს. 20MB • MP4, MOV",
     addVideoBtn: "+ ვიდეო",
     removeBtn: "წაშლა",
     nameRequired: "სახელი *",
@@ -288,7 +288,7 @@ const COPY: Record<
     errImageFilesOnly: "Please select image files (JPG, PNG, WebP)",
     errMaxPhotos: "You can upload up to 4 photos",
     errPhotoProcess: "Could not process the photo. Please try another one.",
-    errVideoMax: "Video must be 40MB or smaller",
+    errVideoMax: "Video must be 20MB or smaller",
     errRequiredFields: "Please fill in all required fields",
     errAuthRequired: "Please sign in to publish a listing and prevent spam.",
     errSessionExpired: "Your session expired — please sign in again.",
@@ -336,7 +336,7 @@ const COPY: Record<
     videoLabel: "Video",
     optionalTag: "(optional)",
     addVideoTitle: "Add video",
-    videoSpec: "Max 40MB • MP4, MOV",
+    videoSpec: "Max 20MB • MP4, MOV",
     addVideoBtn: "+ Video",
     removeBtn: "Remove",
     nameRequired: "Name *",
@@ -404,7 +404,7 @@ const COPY: Record<
     errImageFilesOnly: "Пожалуйста, выберите изображения (JPG, PNG, WebP)",
     errMaxPhotos: "Можно загрузить максимум 4 фото",
     errPhotoProcess: "Не удалось обработать фото. Попробуйте другое.",
-    errVideoMax: "Размер видео не должен превышать 40 МБ",
+    errVideoMax: "Размер видео не должен превышать 20 МБ",
     errRequiredFields: "Заполните все обязательные поля",
     errAuthRequired:
       "Для публикации объявления и защиты от спама нужна авторизация.",
@@ -454,7 +454,7 @@ const COPY: Record<
     videoLabel: "Видео",
     optionalTag: "(необязательно)",
     addVideoTitle: "Добавить видео",
-    videoSpec: "Макс. 40 МБ • MP4, MOV",
+    videoSpec: "Макс. 20 МБ • MP4, MOV",
     addVideoBtn: "+ Видео",
     removeBtn: "Удалить",
     nameRequired: "Кличка *",
@@ -571,7 +571,7 @@ function validateStepLocalized(
   if (step === 2) {
     if (form.photos.length === 0) return copy.valUploadPhoto;
     if (form.tone === "gift" && !form.name.trim()) return copy.valEnterName;
-    if (form.video && form.video.size > 40_000_000) return copy.errVideoMax;
+    if (form.video && form.video.size > 20_000_000) return copy.errVideoMax;
     return null;
   }
 
@@ -925,7 +925,7 @@ export default function CreateListingForm() {
 
   function onVideoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
-    if (file && file.size > 40_000_000) {
+    if (file && file.size > 20_000_000) {
       setError(copy.errVideoMax);
       e.target.value = "";
       return;
@@ -1068,18 +1068,29 @@ export default function CreateListingForm() {
 
         if (uploadUrlRes.ok) {
           const uploadMeta = (await uploadUrlRes.json()) as {
-            path: string;
-            token: string;
+            signedUrl: string;
             publicUrl: string;
+            contentType?: string;
           };
-          const { error: uploadErr } = await supabase.storage
-            .from("pet-media")
-            .uploadToSignedUrl(uploadMeta.path, uploadMeta.token, form.video);
-          if (uploadErr) {
+          const putRes = await fetch(uploadMeta.signedUrl, {
+            method: "PUT",
+            headers: {
+              "Content-Type":
+                uploadMeta.contentType || form.video.type || "video/mp4",
+            },
+            body: form.video,
+          });
+          if (!putRes.ok) {
             setError(copy.errVideoUpload);
             return;
           }
           body.set("videoUrl", uploadMeta.publicUrl);
+        } else if (uploadUrlRes.status === 429) {
+          const errJson = (await uploadUrlRes.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          setError(errJson?.error || copy.errVideoUpload);
+          return;
         } else if (form.video.size <= 3_500_000) {
           body.set("video", form.video);
         } else {

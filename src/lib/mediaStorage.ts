@@ -1,4 +1,4 @@
-import "server-only";
+﻿import "server-only";
 
 import { mkdirSync, writeFileSync, existsSync } from "fs";
 import path from "path";
@@ -7,7 +7,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
 } from "@aws-sdk/client-s3";
-import { supabaseAdmin } from "@/lib/supabase";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads");
 
@@ -18,7 +18,7 @@ export type StoredObject = {
   key: string;
 };
 
-function r2Configured(): boolean {
+export function r2Configured(): boolean {
   return Boolean(
     process.env.R2_ACCOUNT_ID &&
       process.env.R2_ACCESS_KEY_ID &&
@@ -26,6 +26,11 @@ function r2Configured(): boolean {
       process.env.R2_BUCKET_NAME &&
       process.env.R2_PUBLIC_URL,
   );
+}
+
+export function getR2PublicBaseUrl(): string | null {
+  const raw = process.env.R2_PUBLIC_URL?.trim();
+  return raw ? raw.replace(/\/+$/, "") : null;
 }
 
 let s3Client: S3Client | null = null;
@@ -52,8 +57,44 @@ function ensureLocalUploadsDir() {
 }
 
 /**
- * Store a binary object in Cloudflare R2 when configured, otherwise under
- * `public/uploads` for local/dev.
+ * Generate a SigV4 presigned PUT URL for direct browser-to-Cloudflare-R2 upload.
+ * ContentLength & ContentType are cryptographically signed into the URL.
+ */
+export async function createR2PresignedUploadUrl(params: {
+  key: string;
+  contentType: string;
+  contentLength: number;
+  expiresInSeconds?: number;
+}): Promise<{ signedUrl: string; publicUrl: string; key: string } | null> {
+  if (!r2Configured()) return null;
+
+  const cleanKey = params.key.replace(/^\/+/, "");
+  const bucket = process.env.R2_BUCKET_NAME!;
+  const publicBase = getR2PublicBaseUrl()!;
+
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: cleanKey,
+    ContentType: params.contentType,
+    ContentLength: params.contentLength,
+    CacheControl: "public, max-age=31536000, immutable",
+  });
+
+  const signedUrl = await getSignedUrl(getR2Client(), command, {
+    expiresIn: params.expiresInSeconds ?? 300,
+  });
+
+  return {
+    signedUrl,
+    publicUrl: `${publicBase}/${cleanKey}`,
+    key: cleanKey,
+  };
+}
+
+/**
+ * Store a binary media object (photo / video) strictly in Cloudflare R2.
+ * Supabase Storage is NEVER used for media.
+ * Falls back to local `public/uploads` ONLY in local development when R2 is not configured.
  */
 export async function storeMediaObject(params: {
   key: string;
@@ -61,45 +102,32 @@ export async function storeMediaObject(params: {
   contentType: string;
 }): Promise<StoredObject> {
   const { key, body, contentType } = params;
+  const cleanKey = key.replace(/^\/+/, "");
 
-  // 1. Supabase Storage (primary persistent storage for production & Netlify)
-  try {
-    const cleanKey = key.replace(/^\/+/, "");
-    const { data, error } = await supabaseAdmin.storage
-      .from("pet-media")
-      .upload(cleanKey, body, {
-        contentType,
-        upsert: true,
-      });
-
-    if (!error && data) {
-      const { data: publicData } = supabaseAdmin.storage
-        .from("pet-media")
-        .getPublicUrl(cleanKey);
-      return { key: cleanKey, url: publicData.publicUrl };
-    }
-  } catch (err) {
-    console.warn("Supabase storage upload failed, checking fallbacks:", err);
-  }
-
-  // 2. Cloudflare R2
   if (r2Configured()) {
     const bucket = process.env.R2_BUCKET_NAME!;
-    const publicBase = process.env.R2_PUBLIC_URL!.replace(/\/$/, "");
+    const publicBase = getR2PublicBaseUrl()!;
     await getR2Client().send(
       new PutObjectCommand({
         Bucket: bucket,
-        Key: key,
+        Key: cleanKey,
         Body: body,
         ContentType: contentType,
         CacheControl: "public, max-age=31536000, immutable",
       }),
     );
-    return { key, url: `${publicBase}/${key}` };
+    return { key: cleanKey, url: `${publicBase}/${cleanKey}` };
   }
 
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Cloudflare R2 is not configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL).",
+    );
+  }
+
+  // Local development fallback only
   ensureLocalUploadsDir();
-  const filename = key.replace(/^uploads\//, "").replace(/\//g, "-");
+  const filename = cleanKey.replace(/^uploads\//, "").replace(/\//g, "-");
   const diskPath = path.join(UPLOADS_DIR, filename);
   writeFileSync(diskPath, body);
   return { key: `uploads/${filename}`, url: `/uploads/${filename}` };

@@ -1,15 +1,35 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { createR2PresignedUploadUrl } from "@/lib/mediaStorage";
 
 export const runtime = "nodejs";
 
-const BUCKET = "pet-media";
-const MAX_VIDEO_BYTES = 40_000_000;
+const MAX_VIDEO_BYTES = 20_000_000;
+const MAX_ACTIVE_LISTINGS_PER_USER = 3;
 const ALLOWED_VIDEO_EXTS = new Set(["mp4", "mov", "webm", "m4v"]);
 
+/** Per-user sliding-window rate limit: max 5 video upload URLs per hour. */
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const MAX_UPLOADS_PER_WINDOW = 5;
+const uploadHistory = new Map<string, number[]>();
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const prev = uploadHistory.get(userId) ?? [];
+  const recent = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= MAX_UPLOADS_PER_WINDOW) {
+    uploadHistory.set(userId, recent);
+    return true;
+  }
+  recent.push(now);
+  uploadHistory.set(userId, recent);
+  return false;
+}
+
 function extractExtension(fileName: string, mimeType: string): string {
-  const fromName = fileName.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  const fromName =
+    fileName.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
   if (ALLOWED_VIDEO_EXTS.has(fromName)) return fromName;
   if (mimeType.includes("webm")) return "webm";
   if (mimeType.includes("quicktime")) return "mov";
@@ -19,7 +39,9 @@ function extractExtension(fileName: string, mimeType: string): string {
 export async function POST(request: NextRequest) {
   try {
     const authHeader = request.headers.get("authorization");
-    const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const token = authHeader?.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
     if (!token) {
       return NextResponse.json(
         { error: "ავტორიზაცია აუცილებელია." },
@@ -38,14 +60,49 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Enforce max 3 active listings per user before granting upload URLs
+    try {
+      const { count } = await supabaseAdmin
+        .from("listings")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("status", "active");
+
+      if (count !== null && count >= MAX_ACTIVE_LISTINGS_PER_USER) {
+        return NextResponse.json(
+          {
+            error:
+              "ერთ მომხმარებელს შეუძლია მაქსიმუმ 3 აქტიური განცხადების განთავსება. ახლის დასამატებლად დაასრულეთ ან წაშალეთ ძველი განცხადება პირად კაბინეტში.",
+          },
+          { status: 429 },
+        );
+      }
+    } catch {
+      // ignore transient count error
+    }
+
+    if (isRateLimited(user.id)) {
+      return NextResponse.json(
+        {
+          error:
+            "ვიდეოს ატვირთვის დროებითი ლიმიტი ამოწურულია (მაქს. 5 საათში).",
+        },
+        { status: 429 },
+      );
+    }
+
     const body = (await request.json().catch(() => null)) as {
       fileName?: unknown;
       mimeType?: unknown;
       sizeBytes?: unknown;
     } | null;
 
-    const fileName = typeof body?.fileName === "string" ? body.fileName : "video.mp4";
-    const mimeType = typeof body?.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
+    const fileName =
+      typeof body?.fileName === "string" ? body.fileName : "video.mp4";
+    const mimeType =
+      typeof body?.mimeType === "string"
+        ? body.mimeType.trim().toLowerCase()
+        : "";
     const sizeBytes = typeof body?.sizeBytes === "number" ? body.sizeBytes : 0;
 
     if (!mimeType.startsWith("video/")) {
@@ -55,9 +112,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_VIDEO_BYTES) {
+    if (
+      !Number.isFinite(sizeBytes) ||
+      sizeBytes <= 0 ||
+      sizeBytes > MAX_VIDEO_BYTES
+    ) {
       return NextResponse.json(
-        { error: "ვიდეო მაქსიმუმ 40MB უნდა იყოს." },
+        { error: "ვიდეო მაქსიმუმ 20MB უნდა იყოს." },
         { status: 400 },
       );
     }
@@ -65,29 +126,31 @@ export async function POST(request: NextRequest) {
     const ext = extractExtension(fileName, mimeType);
     const objectPath = `videos/${user.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
 
-    const { data, error } = await supabaseAdmin.storage
-      .from(BUCKET)
-      .createSignedUploadUrl(objectPath);
+    const presigned = await createR2PresignedUploadUrl({
+      key: objectPath,
+      contentType: mimeType,
+      contentLength: sizeBytes,
+      expiresInSeconds: 300,
+    });
 
-    if (error || !data?.signedUrl) {
+    if (!presigned) {
       return NextResponse.json(
-        { error: "ვიდეოს ატვირთვის ბმული ვერ შეიქმნა." },
+        {
+          error:
+            "Cloudflare R2 მედია-საცავი ჯერ არ არის კონფიგურირებული.",
+        },
         { status: 503 },
       );
     }
 
-    const {
-      data: { publicUrl },
-    } = supabaseAdmin.storage.from(BUCKET).getPublicUrl(objectPath);
-
     return NextResponse.json({
-      signedUrl: data.signedUrl,
-      token: data.token,
-      path: objectPath,
-      publicUrl,
+      signedUrl: presigned.signedUrl,
+      path: presigned.key,
+      publicUrl: presigned.publicUrl,
+      contentType: mimeType,
     });
   } catch (err) {
-    console.error("Failed to create upload URL:", err);
+    console.error("Failed to create R2 upload URL:", err);
     return NextResponse.json(
       { error: "სერვერის შეცდომა ატვირთვის მომზადებისას." },
       { status: 500 },

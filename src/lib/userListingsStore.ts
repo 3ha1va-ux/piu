@@ -167,7 +167,7 @@ export async function saveListingVideo(
 ): Promise<string | undefined> {
   if (!file || file.size <= 0) return undefined;
   if (!file.type.startsWith("video/")) return undefined;
-  if (file.size > 40_000_000) return undefined;
+  if (file.size > 20_000_000) return undefined;
 
   const ext = extensionFor(file.type, "mp4");
   const key = `uploads/${listingId}-video.${ext}`;

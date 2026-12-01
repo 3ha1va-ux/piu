@@ -13,6 +13,7 @@ const COPY: Record<
     zoomAria: string;
     zoom: string;
     noPhoto: string;
+    videoLabel: string;
     adoptedBanner: string;
     resolvedBanner: string;
     eventDateLabel: string;
@@ -32,6 +33,7 @@ const COPY: Record<
     zoomAria: "ფოტოს გადიდება",
     zoom: "გადიდება",
     noPhoto: "ფოტო არ არის",
+    videoLabel: "ვიდეო",
     adoptedBanner:
       "ეს განცხადება წარმატებით დასრულდა — ცხოველმა იპოვა ახალი ოჯახი!",
     resolvedBanner:
@@ -56,6 +58,7 @@ const COPY: Record<
     zoomAria: "Enlarge photo",
     zoom: "Zoom",
     noPhoto: "No photo",
+    videoLabel: "Video",
     adoptedBanner:
       "This listing is resolved — the pet has found a new home!",
     resolvedBanner:
@@ -80,6 +83,7 @@ const COPY: Record<
     zoomAria: "Увеличить фото",
     zoom: "Увеличить",
     noPhoto: "Нет фото",
+    videoLabel: "Видео",
     adoptedBanner:
       "Объявление завершено — питомец нашёл новый дом!",
     resolvedBanner:
@@ -117,14 +121,23 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
   const [posterOpen, setPosterOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const photos = listing.photoUrls ?? [];
+  const photos = (listing.photoUrls ?? []).slice(0, 4);
+  type MediaItem = { type: "photo"; src: string } | { type: "video"; src: string };
+  const mediaItems: MediaItem[] = [
+    ...photos.map((src): MediaItem => ({ type: "photo", src })),
+    ...(listing.videoUrl
+      ? [{ type: "video" as const, src: listing.videoUrl }]
+      : []),
+  ];
   const [index, setIndex] = useState(() =>
     Math.min(
       Math.max(0, listing.mainPhotoIndex ?? 0),
-      Math.max(0, (listing.photoUrls?.length ?? 1) - 1),
+      Math.max(0, photos.length - 1),
     ),
   );
-  const main = photos[index] ?? photos[0] ?? null;
+  const activeMedia = mediaItems[index] ?? mediaItems[0] ?? null;
+  const activePhotoSrc =
+    activeMedia?.type === "photo" ? activeMedia.src : null;
   const eventLabel = formatDate(listing.eventDate);
   const createdLabel = formatDate(listing.createdAt);
 
@@ -191,7 +204,18 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
     <article className="grid w-full gap-5 lg:grid-cols-[1.15fr_0.85fr] items-start">
       <div>
         <div className="overflow-hidden rounded-2xl border border-moss/10 bg-white shadow-[0_8px_32px_rgba(20,32,28,0.06)]">
-          {main ? (
+          {activeMedia?.type === "video" ? (
+            <div className="relative bg-black">
+              <video
+                key={activeMedia.src}
+                controls
+                playsInline
+                autoPlay
+                className="h-[280px] w-full bg-black object-contain md:h-[380px]"
+                src={activeMedia.src}
+              />
+            </div>
+          ) : activePhotoSrc ? (
             <div
               onClick={() => setLightboxOpen(true)}
               className="relative group cursor-zoom-in"
@@ -204,7 +228,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={main}
+                src={activePhotoSrc}
                 alt={listing.name}
                 className="h-[280px] w-full object-cover md:h-[380px] transition-transform duration-300 group-hover:scale-[1.01]"
               />
@@ -220,21 +244,47 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               {copy.noPhoto}
             </div>
           )}
-          {photos.length > 1 ? (
-            <div className="grid grid-cols-4 gap-2 p-2.5">
-              {photos.slice(0, 4).map((src, i) => (
+          {mediaItems.length > 1 ? (
+            <div
+              className={`grid gap-2 p-2.5 ${
+                mediaItems.length >= 5 ? "grid-cols-5" : "grid-cols-4"
+              }`}
+            >
+              {mediaItems.map((item, i) => (
                 <button
-                  key={`${listing.id}-${src}-${i}`}
+                  key={`${listing.id}-${item.type}-${item.src}-${i}`}
                   type="button"
                   onClick={() => setIndex(i)}
-                  className={`overflow-hidden rounded-lg border-2 transition ${
+                  className={`relative overflow-hidden rounded-lg border-2 transition cursor-pointer ${
                     i === index
                       ? "border-moss ring-2 ring-moss/20"
                       : "border-transparent opacity-80 hover:opacity-100"
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="h-16 w-full object-cover" />
+                  {item.type === "video" ? (
+                    <div className="relative h-16 w-full bg-black">
+                      <video
+                        src={item.src}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-16 w-full object-cover opacity-80 pointer-events-none"
+                      />
+                      <span className="absolute inset-0 flex flex-col items-center justify-center bg-black/30 text-white">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[var(--moss)] shadow-sm">
+                          <svg className="h-3.5 w-3.5 translate-x-[1px]" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        </span>
+                        <span className="mt-0.5 text-[9px] font-bold tracking-wide uppercase drop-shadow-xs">
+                          {copy.videoLabel}
+                        </span>
+                      </span>
+                    </div>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={item.src} alt="" className="h-16 w-full object-cover" />
+                  )}
                 </button>
               ))}
             </div>
@@ -351,14 +401,6 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           ) : null}
         </dl>
 
-        {listing.videoUrl ? (
-          <video
-            controls
-            className="mt-4 w-full rounded-xl bg-black"
-            src={listing.videoUrl}
-          />
-        ) : null}
-
         {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (
           <a
             href={`tel:${listing.contactPhone}`}
@@ -464,7 +506,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
       </div>
 
       {/* Full-Screen Photo Zoom Lightbox */}
-      {lightboxOpen && main && (
+      {lightboxOpen && activePhotoSrc && (
         <div
           onClick={() => setLightboxOpen(false)}
           role="dialog"
@@ -484,7 +526,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={main}
+              src={activePhotoSrc}
               alt={listing.name}
               className="max-w-full max-h-[75vh] rounded-2xl object-contain shadow-2xl"
             />
