@@ -6,6 +6,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import PosterModal from "@/components/PosterModal";
 import { useUserAuth } from "@/lib/userAuthContext";
+import { useI18n, type Locale } from "@/lib/i18n";
 import { supabase, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
 import type { PetListing, ListingTone } from "@/data/listings-types";
 
@@ -71,28 +72,331 @@ function getCoverPhoto(item: PetListing): string {
   );
 }
 
-const TONE_BADGES: Record<
+const TONE_STYLES: Record<
   ListingTone,
-  { label: string; pillClass: string; dotClass: string }
+  { pillClass: string; dotClass: string }
 > = {
   lost: {
-    label: "დაკარგული",
     pillClass: "bg-rose-50 text-rose-800 border-rose-200/90",
     dotClass: "bg-rose-500",
   },
   found: {
-    label: "ნაპოვნი",
     pillClass: "bg-emerald-50 text-emerald-800 border-emerald-200/90",
     dotClass: "bg-emerald-500",
   },
   gift: {
-    label: "ჩუქდება",
     pillClass: "bg-sky-50 text-sky-800 border-sky-200/90",
     dotClass: "bg-sky-500",
   },
 };
 
+type ProfileCopy = {
+  sessionExpired: string;
+  statusUpdateFailed: string;
+  networkError: string;
+  deleteSuccess: string;
+  deleteFailed: string;
+  refreshSuccess: string;
+  refreshFailed: string;
+  errInvalidPhone: string;
+  errPetNameRequired: string;
+  editSuccess: string;
+  editFailed: string;
+  copyFailed: string;
+  nameUpdateSuccess: string;
+  nameUpdateFailed: string;
+  gateDescription: string;
+  featureStatusTitle: string;
+  featureStatusSub: string;
+  featureEditTitle: string;
+  featureEditSub: string;
+  featurePosterTitle: string;
+  featurePosterSub: string;
+  verified: string;
+  yourNamePlaceholder: string;
+  newNameAria: string;
+  emailHidden: string;
+  newListingBtn: string;
+  statsAria: string;
+  statActiveOnMap: string;
+  myListingsTitle: string;
+  myListingsSub: string;
+  listingsFilterAria: string;
+  emptyAllTitle: string;
+  emptyActiveTitle: string;
+  emptyResolvedTitle: string;
+  emptyAllSub: string;
+  emptyFilteredSub: string;
+  viewAllListings: string;
+  badgeAdoptedCover: string;
+  badgeWithOwnerCover: string;
+  pillFound: string;
+  pillAdopted: string;
+  pillExpired: string;
+  pillActiveDays: string;
+  lifespanTitle: string;
+  noteMarkedFound: string;
+  btnMarkFound: string;
+  noteMarkedAdopted: string;
+  btnMarkAdopted: string;
+  noteReturnedOwner: string;
+  btnReturnedOwner: string;
+  btnRefresh45: string;
+  noteReactivated: string;
+  btnReactivate: string;
+  posterTooltip: string;
+  linkCopied: string;
+  deleteListingTitle: string;
+  editModalSub: string;
+  fieldPetNameRequired: string;
+  fieldPetName: string;
+  fieldReward: string;
+  fieldRewardPlaceholder: string;
+  fieldPhone: string;
+  fieldContactName: string;
+  fieldSocialPlaceholder: string;
+  fieldDescription: string;
+  fieldDescriptionPlaceholder: string;
+  saveChanges: string;
+  deleteConfirmBody: string;
+  deleting: string;
+};
+
+const COPY: Record<Locale, ProfileCopy> = {
+  ka: {
+    sessionExpired: "სესია ვადაგასულია — გთხოვთ ხელახლა გაიაროთ ავტორიზაცია.",
+    statusUpdateFailed: "სტატუსის შეცვლა ვერ მოხერხდა.",
+    networkError: "სერვერთან კავშირის შეცდომა. სცადეთ თავიდან.",
+    deleteSuccess: "განცხადება წარმატებით წაიშალა.",
+    deleteFailed: "განცხადების წაშლა ვერ მოხერხდა.",
+    refreshSuccess: "განცხადების ვადა განახლდა კიდევ 45 დღით.",
+    refreshFailed: "ვადის განახლება ვერ მოხერხდა.",
+    errInvalidPhone: "მიუთითეთ სწორი ტელეფონის ნომერი (მინიმუმ 9 ციფრი).",
+    errPetNameRequired: "მიუთითეთ ცხოველის სახელი.",
+    editSuccess: "განცხადების მონაცემები წარმატებით განახლდა.",
+    editFailed: "ცვლილებების შენახვა ვერ მოხერხდა.",
+    copyFailed: "ბმულის კოპირება ვერ მოხერხდა.",
+    nameUpdateSuccess: "პროფილის სახელი წარმატებით განახლდა.",
+    nameUpdateFailed: "სახელის განახლება ვერ მოხერხდა.",
+    gateDescription:
+      "გაიარეთ სწრაფი ავტორიზაცია თქვენი განცხადებების სამართავად, მონაცემების განსაახლებლად და სამძებრო პოსტერის დასაბეჭდად.",
+    featureStatusTitle: "სტატუსის მართვა",
+    featureStatusSub: "მონიშნეთ ნაპოვნად ან გაახანგრძლივეთ ვადა",
+    featureEditTitle: "სწრაფი ჩასწორება",
+    featureEditSub: "განაახლეთ ნომერი, აღწერა ან ჯილდო",
+    featurePosterTitle: "A4 პოსტერი",
+    featurePosterSub: "დაბეჭდეთ მზა ფლაერი QR კოდით",
+    verified: "ვერიფიცირებული",
+    yourNamePlaceholder: "თქვენი სახელი",
+    newNameAria: "ახალი სახელი",
+    emailHidden: "ელფოსტა საჯაროდ დაფარულია",
+    newListingBtn: "ახალი განცხადება",
+    statsAria: "სტატისტიკა",
+    statActiveOnMap: "აქტიური რუკაზე",
+    myListingsTitle: "ჩემი განცხადებები",
+    myListingsSub:
+      "მართეთ სტატუსი, ჩაასწორეთ საკონტაქტო მონაცემები ან ამობეჭდეთ A4 პოსტერი",
+    listingsFilterAria: "განცხადებების ფილტრი",
+    emptyAllTitle: "თქვენ ჯერ არ გაქვთ დამატებული განცხადება",
+    emptyActiveTitle: "აქტიური განცხადებები არ მოიძებნა",
+    emptyResolvedTitle: "დასრულებული განცხადებები ჯერ არ არის",
+    emptyAllSub:
+      "დაკარგული, ნაპოვნი ან გასაჩუქებელი ცხოველის რუკაზე დასამატებლად შეავსეთ მარტივი ფორმა.",
+    emptyFilteredSub:
+      "სტატუსის შეცვლის შემდეგ განცხადებები შესაბამის ჩანართში გამოჩნდება.",
+    viewAllListings: "ყველა განცხადების ნახვა",
+    badgeAdoptedCover: "გაჩუქებულია",
+    badgeWithOwnerCover: "პატრონთანაა",
+    pillFound: "ნაპოვნია",
+    pillAdopted: "გაჩუქდა",
+    pillExpired: "ვადაგასულია (45+ დღე)",
+    pillActiveDays: "აქტიურია · {days} დღე",
+    lifespanTitle: "რუკაზე აქტიურია კიდევ {days} დღის განმავლობაში",
+    noteMarkedFound: "გილოცავთ! ცხოველი მონიშნულია როგორც ნაპოვნი.",
+    btnMarkFound: "მონიშვნა ნაპოვნად",
+    noteMarkedAdopted: "გილოცავთ! ცხოველმა იპოვა ახალი სახლი.",
+    btnMarkAdopted: "მონიშვნა გაჩუქებულად",
+    noteReturnedOwner: "გილოცავთ! ცხოველი დაუბრუნდა პატრონს.",
+    btnReturnedOwner: "დაუბრუნდა პატრონს",
+    btnRefresh45: "ვადის განახლება (+45 დღე)",
+    noteReactivated: "განცხადება დაბრუნდა აქტიურ სტატუსში რუკაზე.",
+    btnReactivate: "ხელახლა აქტივაცია",
+    posterTooltip: "A4 სამძებრო პოსტერის ნახვა და ბეჭდვა",
+    linkCopied: "ბმული დაკოპირდა",
+    deleteListingTitle: "განცხადების წაშლა",
+    editModalSub: "განაახლეთ აღწერა ან საკონტაქტო მონაცემები",
+    fieldPetNameRequired: "ცხოველის სახელი *",
+    fieldPetName: "ცხოველის სახელი",
+    fieldReward: "ჯილდო (სურვილისამებრ)",
+    fieldRewardPlaceholder: "მაგ. 200 ₾",
+    fieldPhone: "საკონტაქტო ტელეფონი *",
+    fieldContactName: "საკონტაქტო პირი",
+    fieldSocialPlaceholder: "ბმული ან საკონტაქტო სახელი",
+    fieldDescription: "აღწერა და განსაკუთრებული ნიშნები",
+    fieldDescriptionPlaceholder: "დამატებითი დეტალები ცხოველის შესახებ...",
+    saveChanges: "ცვლილებების შენახვა",
+    deleteConfirmBody:
+      "დარწმუნებული ხართ, რომ გსურთ განცხადების წაშლა? ეს მოქმედება შეუქცევადია და განცხადება გაქრება რუკიდან.",
+    deleting: "იშლება...",
+  },
+  en: {
+    sessionExpired: "Your session has expired — please sign in again.",
+    statusUpdateFailed: "Failed to update status.",
+    networkError: "Server connection error. Please try again.",
+    deleteSuccess: "Listing deleted successfully.",
+    deleteFailed: "Failed to delete listing.",
+    refreshSuccess: "Listing renewed for another 45 days.",
+    refreshFailed: "Failed to renew listing.",
+    errInvalidPhone: "Please enter a valid phone number (at least 9 digits).",
+    errPetNameRequired: "Please enter the pet's name.",
+    editSuccess: "Listing details updated successfully.",
+    editFailed: "Failed to save changes.",
+    copyFailed: "Failed to copy link.",
+    nameUpdateSuccess: "Profile name updated successfully.",
+    nameUpdateFailed: "Failed to update name.",
+    gateDescription:
+      "Sign in quickly to manage your listings, update details, and print an A4 search poster.",
+    featureStatusTitle: "Status control",
+    featureStatusSub: "Mark as found or extend expiration",
+    featureEditTitle: "Quick edit",
+    featureEditSub: "Update phone, description, or reward",
+    featurePosterTitle: "A4 Poster",
+    featurePosterSub: "Print a ready-made flyer with QR code",
+    verified: "Verified",
+    yourNamePlaceholder: "Your name",
+    newNameAria: "New name",
+    emailHidden: "Email is hidden publicly",
+    newListingBtn: "New listing",
+    statsAria: "Statistics",
+    statActiveOnMap: "Active on map",
+    myListingsTitle: "My listings",
+    myListingsSub:
+      "Manage status, edit contact details, or print an A4 poster",
+    listingsFilterAria: "Filter listings",
+    emptyAllTitle: "You haven't posted any listings yet",
+    emptyActiveTitle: "No active listings found",
+    emptyResolvedTitle: "No resolved listings yet",
+    emptyAllSub:
+      "Fill out a quick form to add a lost, found, or adoptable pet to the map.",
+    emptyFilteredSub:
+      "After updating a listing's status, it will appear in the matching tab.",
+    viewAllListings: "View all listings",
+    badgeAdoptedCover: "Adopted",
+    badgeWithOwnerCover: "Reunited",
+    pillFound: "Found",
+    pillAdopted: "Adopted",
+    pillExpired: "Expired (45+ days)",
+    pillActiveDays: "Active · {days}d left",
+    lifespanTitle: "Active on the map for {days} more days",
+    noteMarkedFound: "Congratulations! The pet has been marked as found.",
+    btnMarkFound: "Mark as found",
+    noteMarkedAdopted: "Congratulations! The pet found a new home.",
+    btnMarkAdopted: "Mark as adopted",
+    noteReturnedOwner: "Congratulations! The pet was reunited with its owner.",
+    btnReturnedOwner: "Returned to owner",
+    btnRefresh45: "Renew (+45 days)",
+    noteReactivated: "Listing is active on the map again.",
+    btnReactivate: "Reactivate",
+    posterTooltip: "Preview and print A4 search poster",
+    linkCopied: "Link copied",
+    deleteListingTitle: "Delete listing",
+    editModalSub: "Update description or contact details",
+    fieldPetNameRequired: "Pet name *",
+    fieldPetName: "Pet name",
+    fieldReward: "Reward (optional)",
+    fieldRewardPlaceholder: "e.g. 200 ₾",
+    fieldPhone: "Contact phone *",
+    fieldContactName: "Contact person",
+    fieldSocialPlaceholder: "Link or username",
+    fieldDescription: "Description & distinguishing marks",
+    fieldDescriptionPlaceholder: "Additional details about the pet...",
+    saveChanges: "Save changes",
+    deleteConfirmBody:
+      "Are you sure you want to delete this listing? This action cannot be undone and it will be removed from the map.",
+    deleting: "Deleting...",
+  },
+  ru: {
+    sessionExpired: "Сессия истекла — пожалуйста, войдите снова.",
+    statusUpdateFailed: "Не удалось обновить статус.",
+    networkError: "Ошибка соединения с сервером. Попробуйте снова.",
+    deleteSuccess: "Объявление успешно удалено.",
+    deleteFailed: "Не удалось удалить объявление.",
+    refreshSuccess: "Срок объявления продлён ещё на 45 дней.",
+    refreshFailed: "Не удалось продлить срок.",
+    errInvalidPhone: "Укажите корректный номер телефона (минимум 9 цифр).",
+    errPetNameRequired: "Укажите кличку животного.",
+    editSuccess: "Данные объявления успешно обновлены.",
+    editFailed: "Не удалось сохранить изменения.",
+    copyFailed: "Не удалось скопировать ссылку.",
+    nameUpdateSuccess: "Имя профиля успешно обновлено.",
+    nameUpdateFailed: "Не удалось обновить имя.",
+    gateDescription:
+      "Войдите в аккаунт, чтобы управлять объявлениями, обновлять контакты и печатать постеры для поиска.",
+    featureStatusTitle: "Управление статусом",
+    featureStatusSub: "Отмечайте найденным или продлевайте срок",
+    featureEditTitle: "Быстрое редактирование",
+    featureEditSub: "Обновляйте телефон, описание или награду",
+    featurePosterTitle: "Постер A4",
+    featurePosterSub: "Печатайте готовое объявление с QR-кодом",
+    verified: "Подтверждён",
+    yourNamePlaceholder: "Ваше имя",
+    newNameAria: "Новое имя",
+    emailHidden: "Почта скрыта от других",
+    newListingBtn: "Новое объявление",
+    statsAria: "Статистика",
+    statActiveOnMap: "Активно на карте",
+    myListingsTitle: "Мои объявления",
+    myListingsSub:
+      "Управляйте статусом, обновляйте контакты или распечатайте постер A4",
+    listingsFilterAria: "Фильтр объявлений",
+    emptyAllTitle: "У вас пока нет объявлений",
+    emptyActiveTitle: "Активные объявления не найдены",
+    emptyResolvedTitle: "Завершённых объявлений пока нет",
+    emptyAllSub:
+      "Заполните короткую форму, чтобы добавить потерянное, найденное или отдаваемое животное на карту.",
+    emptyFilteredSub:
+      "После смены статуса объявления появятся в соответствующей вкладке.",
+    viewAllListings: "Показать все объявления",
+    badgeAdoptedCover: "В добрых руках",
+    badgeWithOwnerCover: "Дома",
+    pillFound: "Найден",
+    pillAdopted: "Отдан",
+    pillExpired: "Срок истёк (45+ дн.)",
+    pillActiveDays: "Активно · {days} дн.",
+    lifespanTitle: "Активно на карте ещё {days} дн.",
+    noteMarkedFound: "Поздравляем! Животное отмечено как найденное.",
+    btnMarkFound: "Отметить найденным",
+    noteMarkedAdopted: "Поздравляем! Животное нашло новый дом.",
+    btnMarkAdopted: "Отметить отданным",
+    noteReturnedOwner: "Поздравляем! Животное вернулось к хозяину.",
+    btnReturnedOwner: "Вернулся к хозяину",
+    btnRefresh45: "Продлить (+45 дн.)",
+    noteReactivated: "Объявление снова активно на карте.",
+    btnReactivate: "Активировать снова",
+    posterTooltip: "Просмотр и печать постера A4",
+    linkCopied: "Ссылка скопирована",
+    deleteListingTitle: "Удалить объявление",
+    editModalSub: "Обновите описание или контактные данные",
+    fieldPetNameRequired: "Кличка животного *",
+    fieldPetName: "Кличка животного",
+    fieldReward: "Вознаграждение (необязательно)",
+    fieldRewardPlaceholder: "напр. 200 ₾",
+    fieldPhone: "Контактный телефон *",
+    fieldContactName: "Контактное лицо",
+    fieldSocialPlaceholder: "Ссылка или имя пользователя",
+    fieldDescription: "Описание и особые приметы",
+    fieldDescriptionPlaceholder: "Дополнительные детали о животном...",
+    saveChanges: "Сохранить изменения",
+    deleteConfirmBody:
+      "Вы уверены, что хотите удалить это объявление? Действие необратимо, и объявление исчезнет с карты.",
+    deleting: "Удаление...",
+  },
+};
+
 export default function MyListingsPage() {
+  const { locale, t, toneLabel, animalLabel, sexLabel } = useI18n();
+  const copy = COPY[locale];
+
   const {
     user,
     isLoading: authLoading,
@@ -233,7 +537,7 @@ export default function MyListingsPage() {
       } = await supabase.auth.getSession();
 
       if (!session?.access_token) {
-        showFeedback("error", "სესია ვადაგასულია — გთხოვთ ხელახლა გაიაროთ ავტორიზაცია.");
+        showFeedback("error", copy.sessionExpired);
         openAuthModal();
         return;
       }
@@ -254,10 +558,10 @@ export default function MyListingsPage() {
         );
       } else {
         const json = await res.json().catch(() => null);
-        showFeedback("error", json?.error || "სტატუსის შეცვლა ვერ მოხერხდა.");
+        showFeedback("error", json?.error || copy.statusUpdateFailed);
       }
     } catch {
-      showFeedback("error", "სერვერთან კავშირის შეცდომა. სცადეთ თავიდან.");
+      showFeedback("error", copy.networkError);
     } finally {
       setIsProcessing(false);
     }
@@ -272,7 +576,7 @@ export default function MyListingsPage() {
       } = await supabase.auth.getSession();
 
       if (!session?.access_token) {
-        showFeedback("error", "სესია ვადაგასულია — გთხოვთ ხელახლა გაიაროთ ავტორიზაცია.");
+        showFeedback("error", copy.sessionExpired);
         setDeleteConfirmId(null);
         openAuthModal();
         return;
@@ -288,15 +592,15 @@ export default function MyListingsPage() {
       });
 
       if (res.ok) {
-        showFeedback("success", "განცხადება წარმატებით წაიშალა.");
+        showFeedback("success", copy.deleteSuccess);
         setDeleteConfirmId(null);
         setListings((prev) => prev.filter((l) => l.id !== id));
       } else {
         const json = await res.json().catch(() => null);
-        showFeedback("error", json?.error || "განცხადების წაშლა ვერ მოხერხდა.");
+        showFeedback("error", json?.error || copy.deleteFailed);
       }
     } catch {
-      showFeedback("error", "სერვერთან კავშირის შეცდომა. სცადეთ თავიდან.");
+      showFeedback("error", copy.networkError);
     } finally {
       setIsProcessing(false);
     }
@@ -311,7 +615,7 @@ export default function MyListingsPage() {
       } = await supabase.auth.getSession();
 
       if (!session?.access_token) {
-        showFeedback("error", "სესია ვადაგასულია — გთხოვთ ხელახლა გაიაროთ ავტორიზაცია.");
+        showFeedback("error", copy.sessionExpired);
         openAuthModal();
         return;
       }
@@ -326,7 +630,7 @@ export default function MyListingsPage() {
       });
 
       if (res.ok) {
-        showFeedback("success", "განცხადების ვადა განახლდა კიდევ 45 დღით.");
+        showFeedback("success", copy.refreshSuccess);
         setListings((prev) =>
           prev.map((l) =>
             l.id === id
@@ -335,10 +639,10 @@ export default function MyListingsPage() {
           ),
         );
       } else {
-        showFeedback("error", "ვადის განახლება ვერ მოხერხდა.");
+        showFeedback("error", copy.refreshFailed);
       }
     } catch {
-      showFeedback("error", "სერვერთან კავშირის შეცდომა. სცადეთ თავიდან.");
+      showFeedback("error", copy.networkError);
     } finally {
       setIsProcessing(false);
     }
@@ -366,11 +670,11 @@ export default function MyListingsPage() {
 
     const cleanPhone = editingListing.contactPhone.trim();
     if (cleanPhone.replace(/\D/g, "").length < 9) {
-      setEditError("მიუთითეთ სწორი ტელეფონის ნომერი (მინიმუმ 9 ციფრი).");
+      setEditError(copy.errInvalidPhone);
       return;
     }
     if (editingListing.tone === "gift" && !editingListing.name.trim()) {
-      setEditError("მიუთითეთ ცხოველის სახელი.");
+      setEditError(copy.errPetNameRequired);
       return;
     }
 
@@ -383,7 +687,7 @@ export default function MyListingsPage() {
       } = await supabase.auth.getSession();
 
       if (!session?.access_token) {
-        setEditError("სესია ვადაგასულია — გთხოვთ ხელახლა გაიაროთ ავტორიზაცია.");
+        setEditError(copy.sessionExpired);
         return;
       }
 
@@ -428,13 +732,13 @@ export default function MyListingsPage() {
           ),
         );
         setEditingListing(null);
-        showFeedback("success", "განცხადების მონაცემები წარმატებით განახლდა.");
+        showFeedback("success", copy.editSuccess);
       } else {
         const json = await res.json().catch(() => null);
-        setEditError(json?.error || "ცვლილებების შენახვა ვერ მოხერხდა.");
+        setEditError(json?.error || copy.editFailed);
       }
     } catch {
-      setEditError("სერვერთან კავშირის შეცდომა. სცადეთ თავიდან.");
+      setEditError(copy.networkError);
     } finally {
       setIsProcessing(false);
     }
@@ -455,7 +759,7 @@ export default function MyListingsPage() {
         setCopiedId((prev) => (prev === id ? null : prev));
       }, 2200);
     } catch {
-      showFeedback("error", "ბმულის კოპირება ვერ მოხერხდა.");
+      showFeedback("error", copy.copyFailed);
     }
   };
 
@@ -489,9 +793,9 @@ export default function MyListingsPage() {
 
     if (res.ok) {
       setIsEditingName(false);
-      showFeedback("success", "პროფილის სახელი წარმატებით განახლდა.");
+      showFeedback("success", copy.nameUpdateSuccess);
     } else {
-      setNameError(res.error || "სახელის განახლება ვერ მოხერხდა.");
+      setNameError(res.error || copy.nameUpdateFailed);
     }
   };
 
@@ -566,36 +870,35 @@ export default function MyListingsPage() {
                 </svg>
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-                პირადი კაბინეტი
+                {t.profile.title}
               </h1>
               <p className="mt-2.5 text-sm text-[var(--ink-soft)] leading-relaxed max-w-md mx-auto">
-                გაიარეთ სწრაფი ავტორიზაცია თქვენი განცხადებების სამართავად,
-                მონაცემების განსაახლებლად და სამძებრო პოსტერის დასაბეჭდად.
+                {copy.gateDescription}
               </p>
 
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
                 <div className="rounded-xl bg-[var(--paper)]/70 border border-[var(--mist)]/60 p-3">
                   <p className="text-xs font-semibold text-[var(--ink)]">
-                    სტატუსის მართვა
+                    {copy.featureStatusTitle}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--ink-soft)]">
-                    მონიშნეთ ნაპოვნად ან გაახანგრძლივეთ ვადა
+                    {copy.featureStatusSub}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[var(--paper)]/70 border border-[var(--mist)]/60 p-3">
                   <p className="text-xs font-semibold text-[var(--ink)]">
-                    სწრაფი ჩასწორება
+                    {copy.featureEditTitle}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--ink-soft)]">
-                    განაახლეთ ნომერი, აღწერა ან ჯილდო
+                    {copy.featureEditSub}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[var(--paper)]/70 border border-[var(--mist)]/60 p-3">
                   <p className="text-xs font-semibold text-[var(--ink)]">
-                    A4 პოსტერი
+                    {copy.featurePosterTitle}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--ink-soft)]">
-                    დაბეჭდეთ მზა ფლაერი QR კოდით
+                    {copy.featurePosterSub}
                   </p>
                 </div>
               </div>
@@ -606,7 +909,7 @@ export default function MyListingsPage() {
                   onClick={openAuthModal}
                   className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--moss)] px-7 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--leaf)] active:scale-[0.99] touch-manipulation cursor-pointer"
                 >
-                  <span>შესვლა / რეგისტრაცია</span>
+                  <span>{t.nav.loginOrRegister}</span>
                   <svg
                     className="h-4 w-4"
                     fill="none"
@@ -673,7 +976,7 @@ export default function MyListingsPage() {
                   type="button"
                   onClick={() => setFeedback(null)}
                   className="shrink-0 rounded-lg p-1 opacity-70 hover:opacity-100 transition"
-                  aria-label="დახურვა"
+                  aria-label={t.common.close}
                 >
                   <svg
                     className="h-4 w-4"
@@ -708,7 +1011,7 @@ export default function MyListingsPage() {
                 <div className="relative flex h-full items-start justify-between px-5 pt-3 sm:px-6">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-xs border border-white/10">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                    <span>პირადი კაბინეტი</span>
+                    <span>{t.profile.title}</span>
                   </span>
 
                   <button
@@ -729,7 +1032,7 @@ export default function MyListingsPage() {
                         d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
                       />
                     </svg>
-                    <span>გასვლა</span>
+                    <span>{t.nav.logout}</span>
                   </button>
                 </div>
               </div>
@@ -744,7 +1047,7 @@ export default function MyListingsPage() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={resolvedAvatarSrc}
-                          alt={user.name || "პროფილი"}
+                          alt={user.name || t.nav.profile}
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedAvatarUrl(user.avatarUrl || null)
@@ -762,7 +1065,7 @@ export default function MyListingsPage() {
                       {!isEditingName ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--ink)] truncate max-w-full">
-                            {user.name || "მომხმარებელი"}
+                            {user.name || t.common.user}
                           </h1>
 
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -777,13 +1080,13 @@ export default function MyListingsPage() {
                                 clipRule="evenodd"
                               />
                             </svg>
-                            <span>ვერიფიცირებული</span>
+                            <span>{copy.verified}</span>
                           </span>
 
                           <button
                             type="button"
                             onClick={handleStartEditName}
-                            aria-label="სახელის შეცვლა"
+                            aria-label={t.profile.editName}
                             className="inline-flex items-center gap-1 rounded-lg border border-[var(--mist)] bg-[var(--paper)]/55 hover:bg-[var(--paper)] px-2.5 py-1 text-xs font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] transition active:scale-95 touch-manipulation cursor-pointer"
                           >
                             <svg
@@ -799,7 +1102,7 @@ export default function MyListingsPage() {
                                 d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
                               />
                             </svg>
-                            <span>სახელის შეცვლა</span>
+                            <span>{t.profile.editName}</span>
                           </button>
                         </div>
                       ) : (
@@ -823,8 +1126,8 @@ export default function MyListingsPage() {
                               maxLength={40}
                               autoFocus
                               disabled={isSavingName}
-                              placeholder="თქვენი სახელი"
-                              aria-label="ახალი სახელი"
+                              placeholder={copy.yourNamePlaceholder}
+                              aria-label={copy.newNameAria}
                               className="flex-1 min-w-[170px] h-9.5 px-3 rounded-xl border border-[var(--moss)] bg-white text-base sm:text-sm font-medium text-[var(--ink)] outline-none focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                             />
                             <div className="flex items-center gap-1.5">
@@ -833,7 +1136,7 @@ export default function MyListingsPage() {
                                 disabled={isSavingName}
                                 className="h-9.5 px-3.5 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-xs font-semibold transition disabled:opacity-50 active:scale-95 touch-manipulation cursor-pointer"
                               >
-                                {isSavingName ? "ინახება..." : "შენახვა"}
+                                {isSavingName ? t.common.saving : t.common.save}
                               </button>
                               <button
                                 type="button"
@@ -841,7 +1144,7 @@ export default function MyListingsPage() {
                                 disabled={isSavingName}
                                 className="h-9.5 px-3 rounded-xl border border-[var(--mist)] hover:bg-[var(--paper)] text-[var(--ink-soft)] text-xs font-semibold transition disabled:opacity-50 active:scale-95 touch-manipulation cursor-pointer"
                               >
-                                გაუქმება
+                                {t.common.cancel}
                               </button>
                             </div>
                           </div>
@@ -889,7 +1192,7 @@ export default function MyListingsPage() {
                               d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
                             />
                           </svg>
-                          <span>ელფოსტა საჯაროდ დაფარულია</span>
+                          <span>{copy.emailHidden}</span>
                         </span>
                       </div>
                     </div>
@@ -913,7 +1216,7 @@ export default function MyListingsPage() {
                         d="M12 4v16m8-8H4"
                       />
                     </svg>
-                    <span>ახალი განცხადება</span>
+                    <span>{copy.newListingBtn}</span>
                   </Link>
                 </div>
               </div>
@@ -921,13 +1224,13 @@ export default function MyListingsPage() {
 
             {/* 2. KPI Metrics Strip */}
             <section
-              aria-label="სტატისტიკა"
+              aria-label={copy.statsAria}
               className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
             >
               <div className="rounded-2xl border border-[var(--mist)]/85 bg-white p-4 sm:p-4.5 shadow-2xs flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-soft)]">
-                    სულ განცხადება
+                    {t.profile.statTotal}
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
                     {loading ? "—" : listings.length}
@@ -953,7 +1256,7 @@ export default function MyListingsPage() {
               <div className="rounded-2xl border border-[var(--mist)]/85 bg-white p-4 sm:p-4.5 shadow-2xs flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-soft)]">
-                    აქტიური რუკაზე
+                    {copy.statActiveOnMap}
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold tabular-nums text-emerald-700">
                     {loading ? "—" : activeCount}
@@ -985,7 +1288,7 @@ export default function MyListingsPage() {
               <div className="rounded-2xl border border-[var(--mist)]/85 bg-white p-4 sm:p-4.5 shadow-2xs flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-soft)]">
-                    დასრულებული
+                    {t.profile.statResolved}
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--lake)]">
                     {loading ? "—" : resolvedCount}
@@ -1011,7 +1314,7 @@ export default function MyListingsPage() {
               <div className="rounded-2xl border border-[var(--mist)]/85 bg-white p-4 sm:p-4.5 shadow-2xs flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] sm:text-xs font-medium text-[var(--ink-soft)]">
-                    ჯამური ნახვები
+                    {t.profile.statViews}
                   </p>
                   <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
                     {loading ? "—" : totalViews}
@@ -1046,17 +1349,17 @@ export default function MyListingsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--ink)]">
-                    ჩემი განცხადებები
+                    {copy.myListingsTitle}
                   </h2>
                   <p className="text-xs text-[var(--ink-soft)] mt-0.5">
-                    მართეთ სტატუსი, ჩაასწორეთ საკონტაქტო მონაცემები ან ამობეჭდეთ A4 პოსტერი
+                    {copy.myListingsSub}
                   </p>
                 </div>
 
                 {/* Segmented Filter Control */}
                 <div
                   role="tablist"
-                  aria-label="განცხადებების ფილტრი"
+                  aria-label={copy.listingsFilterAria}
                   className="inline-flex items-center gap-1 rounded-xl border border-[var(--mist)]/90 bg-white/80 p-1 text-xs font-medium shadow-2xs self-start sm:self-auto"
                 >
                   <button
@@ -1070,7 +1373,7 @@ export default function MyListingsPage() {
                         : "text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--paper)]/60"
                     }`}
                   >
-                    ყველა{" "}
+                    {t.profile.tabAll}{" "}
                     <span className="ml-0.5 tabular-nums opacity-85">
                       ({listings.length})
                     </span>
@@ -1086,7 +1389,7 @@ export default function MyListingsPage() {
                         : "text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--paper)]/60"
                     }`}
                   >
-                    აქტიური{" "}
+                    {t.profile.tabActive}{" "}
                     <span className="ml-0.5 tabular-nums opacity-85">
                       ({activeCount})
                     </span>
@@ -1102,7 +1405,7 @@ export default function MyListingsPage() {
                         : "text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--paper)]/60"
                     }`}
                   >
-                    დასრულებული{" "}
+                    {t.profile.tabResolved}{" "}
                     <span className="ml-0.5 tabular-nums opacity-85">
                       ({resolvedCount})
                     </span>
@@ -1138,15 +1441,15 @@ export default function MyListingsPage() {
                   </div>
                   <h3 className="font-display text-base sm:text-lg font-bold text-[var(--ink)]">
                     {filter === "all"
-                      ? "თქვენ ჯერ არ გაქვთ დამატებული განცხადება"
+                      ? copy.emptyAllTitle
                       : filter === "active"
-                      ? "აქტიური განცხადებები არ მოიძებნა"
-                      : "დასრულებული განცხადებები ჯერ არ არის"}
+                      ? copy.emptyActiveTitle
+                      : copy.emptyResolvedTitle}
                   </h3>
                   <p className="mt-1.5 text-xs sm:text-sm text-[var(--ink-soft)] max-w-md mx-auto leading-relaxed">
                     {filter === "all"
-                      ? "დაკარგული, ნაპოვნი ან გასაჩუქებელი ცხოველის რუკაზე დასამატებლად შეავსეთ მარტივი ფორმა."
-                      : "სტატუსის შეცვლის შემდეგ განცხადებები შესაბამის ჩანართში გამოჩნდება."}
+                      ? copy.emptyAllSub
+                      : copy.emptyFilteredSub}
                   </p>
                   {filter === "all" ? (
                     <Link
@@ -1166,7 +1469,7 @@ export default function MyListingsPage() {
                           d="M12 4v16m8-8H4"
                         />
                       </svg>
-                      <span>განცხადების დამატება</span>
+                      <span>{t.nav.addListing}</span>
                     </Link>
                   ) : (
                     <button
@@ -1174,14 +1477,14 @@ export default function MyListingsPage() {
                       onClick={() => setFilter("all")}
                       className="mt-4 inline-flex h-9 items-center rounded-xl border border-[var(--mist)] bg-[var(--paper)]/60 hover:bg-[var(--paper)] px-4 text-xs font-semibold text-[var(--ink)] transition cursor-pointer"
                     >
-                      ყველა განცხადების ნახვა
+                      {copy.viewAllListings}
                     </button>
                   )}
                 </div>
               ) : (
                 <div className="space-y-4">
                   {filteredListings.map((item) => {
-                    const toneMeta = TONE_BADGES[item.tone] || TONE_BADGES.lost;
+                    const toneMeta = TONE_STYLES[item.tone] || TONE_STYLES.lost;
                     const coverPhoto = getCoverPhoto(item);
                     const isResolved =
                       item.status === "resolved" || item.status === "adopted";
@@ -1217,7 +1520,11 @@ export default function MyListingsPage() {
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={coverPhoto}
-                              alt={item.name || item.animal}
+                              alt={
+                                item.name && item.name !== "უცნობი"
+                                  ? item.name
+                                  : animalLabel(item.animal)
+                              }
                               loading="lazy"
                               className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
                                 isResolved ? " saturate-[0.88]" : ""
@@ -1241,8 +1548,8 @@ export default function MyListingsPage() {
                                   </svg>
                                   <span>
                                     {item.status === "adopted"
-                                      ? "გაჩუქებულია"
-                                      : "პატრონთანაა"}
+                                      ? copy.badgeAdoptedCover
+                                      : copy.badgeWithOwnerCover}
                                   </span>
                                 </span>
                               </div>
@@ -1261,14 +1568,14 @@ export default function MyListingsPage() {
                                     <span
                                       className={`h-1.5 w-1.5 rounded-full ${toneMeta.dotClass}`}
                                     />
-                                    <span>{toneMeta.label}</span>
+                                    <span>{toneLabel(item.tone)}</span>
                                   </span>
 
                                   <span className="text-xs font-medium text-[var(--ink-soft)]">
-                                    {item.animal}
+                                    {animalLabel(item.animal)}
                                     {item.breed ? ` · ${item.breed}` : ""}
                                     {item.sex && item.sex !== "უცნობი"
-                                      ? ` · ${item.sex}`
+                                      ? ` · ${sexLabel(item.sex)}`
                                       : ""}
                                   </span>
                                 </div>
@@ -1289,7 +1596,7 @@ export default function MyListingsPage() {
                                         d="M5 13l4 4L19 7"
                                       />
                                     </svg>
-                                    <span>ნაპოვნია</span>
+                                    <span>{copy.pillFound}</span>
                                   </span>
                                 ) : item.status === "adopted" ? (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
@@ -1306,7 +1613,7 @@ export default function MyListingsPage() {
                                         d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
                                       />
                                     </svg>
-                                    <span>გაჩუქდა</span>
+                                    <span>{copy.pillAdopted}</span>
                                   </span>
                                 ) : isExpired ? (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
@@ -1323,12 +1630,17 @@ export default function MyListingsPage() {
                                         d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                                       />
                                     </svg>
-                                    <span>ვადაგასულია (45+ დღე)</span>
+                                    <span>{copy.pillExpired}</span>
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 tabular-nums">
                                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                    <span>აქტიურია · {daysLeft} დღე</span>
+                                    <span>
+                                      {copy.pillActiveDays.replace(
+                                        "{days}",
+                                        String(daysLeft),
+                                      )}
+                                    </span>
                                   </span>
                                 )}
                               </div>
@@ -1339,7 +1651,9 @@ export default function MyListingsPage() {
                                   href={`/gancxadeba/${item.id}`}
                                   className="inline-block font-display text-lg sm:text-xl font-bold text-[var(--ink)] hover:text-[var(--moss)] transition"
                                 >
-                                  {item.name || "უცნობი"}
+                                  {item.name && item.name !== "უცნობი"
+                                    ? item.name
+                                    : t.common.unknown}
                                 </Link>
                                 <p className="mt-0.5 flex items-center gap-1.5 text-xs sm:text-sm text-[var(--ink-soft)]">
                                   <svg
@@ -1406,7 +1720,9 @@ export default function MyListingsPage() {
                                       d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
                                     />
                                   </svg>
-                                  <span>{item.views ?? 0} ნახვა</span>
+                                  <span>
+                                    {item.views ?? 0} {t.detail.views}
+                                  </span>
                                 </span>
 
                                 {item.contactPhone && (
@@ -1443,7 +1759,9 @@ export default function MyListingsPage() {
                                         d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                                       />
                                     </svg>
-                                    <span>ჯილდო: {rewardText}</span>
+                                    <span>
+                                      {t.detail.reward}: {rewardText}
+                                    </span>
                                   </span>
                                 )}
                               </div>
@@ -1452,7 +1770,10 @@ export default function MyListingsPage() {
                               {!isResolved && !isExpired && (
                                 <div
                                   className="mt-3.5 h-1 w-full overflow-hidden rounded-full bg-[var(--paper)]"
-                                  title={`რუკაზე აქტიურია კიდევ ${daysLeft} დღის განმავლობაში`}
+                                  title={copy.lifespanTitle.replace(
+                                    "{days}",
+                                    String(daysLeft),
+                                  )}
                                 >
                                   <div
                                     className={`h-full rounded-full transition-all ${
@@ -1479,7 +1800,7 @@ export default function MyListingsPage() {
                                           handleStatusUpdate(
                                             item.id,
                                             "resolved",
-                                            "გილოცავთ! ცხოველი მონიშნულია როგორც ნაპოვნი.",
+                                            copy.noteMarkedFound,
                                           )
                                         }
                                         disabled={isProcessing}
@@ -1498,7 +1819,7 @@ export default function MyListingsPage() {
                                             d="M5 13l4 4L19 7"
                                           />
                                         </svg>
-                                        <span>მონიშვნა ნაპოვნად</span>
+                                        <span>{copy.btnMarkFound}</span>
                                       </button>
                                     ) : item.tone === "gift" ? (
                                       <button
@@ -1507,7 +1828,7 @@ export default function MyListingsPage() {
                                           handleStatusUpdate(
                                             item.id,
                                             "adopted",
-                                            "გილოცავთ! ცხოველმა იპოვა ახალი სახლი.",
+                                            copy.noteMarkedAdopted,
                                           )
                                         }
                                         disabled={isProcessing}
@@ -1526,7 +1847,7 @@ export default function MyListingsPage() {
                                             d="M5 13l4 4L19 7"
                                           />
                                         </svg>
-                                        <span>მონიშვნა გაჩუქებულად</span>
+                                        <span>{copy.btnMarkAdopted}</span>
                                       </button>
                                     ) : (
                                       <button
@@ -1535,7 +1856,7 @@ export default function MyListingsPage() {
                                           handleStatusUpdate(
                                             item.id,
                                             "resolved",
-                                            "გილოცავთ! ცხოველი დაუბრუნდა პატრონს.",
+                                            copy.noteReturnedOwner,
                                           )
                                         }
                                         disabled={isProcessing}
@@ -1554,7 +1875,7 @@ export default function MyListingsPage() {
                                             d="M5 13l4 4L19 7"
                                           />
                                         </svg>
-                                        <span>დაუბრუნდა პატრონს</span>
+                                        <span>{copy.btnReturnedOwner}</span>
                                       </button>
                                     )}
 
@@ -1580,7 +1901,7 @@ export default function MyListingsPage() {
                                             d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
                                           />
                                         </svg>
-                                        <span>ვადის განახლება (+45 დღე)</span>
+                                        <span>{copy.btnRefresh45}</span>
                                       </button>
                                     )}
                                   </>
@@ -1591,7 +1912,7 @@ export default function MyListingsPage() {
                                       handleStatusUpdate(
                                         item.id,
                                         "active",
-                                        "განცხადება დაბრუნდა აქტიურ სტატუსში რუკაზე.",
+                                        copy.noteReactivated,
                                       )
                                     }
                                     disabled={isProcessing}
@@ -1610,7 +1931,7 @@ export default function MyListingsPage() {
                                         d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"
                                       />
                                     </svg>
-                                    <span>ხელახლა აქტივაცია</span>
+                                    <span>{copy.btnReactivate}</span>
                                   </button>
                                 )}
                               </div>
@@ -1622,7 +1943,7 @@ export default function MyListingsPage() {
                                   onClick={() => openEditModal(item)}
                                   disabled={isProcessing}
                                   className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)] transition disabled:opacity-50 cursor-pointer"
-                                  title="განცხადების რედაქტირება"
+                                  title={t.profile.editModalTitle}
                                 >
                                   <svg
                                     className="h-3.5 w-3.5 text-[var(--ink-soft)]"
@@ -1637,14 +1958,14 @@ export default function MyListingsPage() {
                                       d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                                     />
                                   </svg>
-                                  <span>ჩასწორება</span>
+                                  <span>{t.profile.editBtn}</span>
                                 </button>
 
                                 <button
                                   type="button"
                                   onClick={() => setSelectedPosterListing(item)}
                                   className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)] transition cursor-pointer"
-                                  title="A4 სამძებრო პოსტერის ნახვა და ბეჭდვა"
+                                  title={copy.posterTooltip}
                                 >
                                   <svg
                                     className="h-3.5 w-3.5 text-[var(--ink-soft)]"
@@ -1659,14 +1980,14 @@ export default function MyListingsPage() {
                                       d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
                                     />
                                   </svg>
-                                  <span>პოსტერი</span>
+                                  <span>{t.profile.posterBtn}</span>
                                 </button>
 
                                 <Link
                                   href={`/?focus=${encodeURIComponent(item.id)}`}
                                   className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--paper)] text-[var(--ink-soft)] hover:text-[var(--moss)] transition"
-                                  title="რუკაზე ნახვა"
-                                  aria-label="რუკაზე ნახვა"
+                                  title={t.map.showOnMap}
+                                  aria-label={t.map.showOnMap}
                                 >
                                   <svg
                                     className="h-4 w-4"
@@ -1693,10 +2014,10 @@ export default function MyListingsPage() {
                                   }`}
                                   title={
                                     copiedId === item.id
-                                      ? "ბმული დაკოპირდა"
-                                      : "ბმულის კოპირება"
+                                      ? copy.linkCopied
+                                      : t.detail.copyLink
                                   }
-                                  aria-label="ბმულის კოპირება"
+                                  aria-label={t.detail.copyLink}
                                 >
                                   {copiedId === item.id ? (
                                     <svg
@@ -1734,8 +2055,8 @@ export default function MyListingsPage() {
                                   onClick={() => setDeleteConfirmId(item.id)}
                                   disabled={isProcessing}
                                   className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg border border-transparent hover:border-rose-200 hover:bg-rose-50 text-[var(--ink-soft)] hover:text-rose-600 transition disabled:opacity-50 cursor-pointer"
-                                  title="განცხადების წაშლა"
-                                  aria-label="განცხადების წაშლა"
+                                  title={copy.deleteListingTitle}
+                                  aria-label={copy.deleteListingTitle}
                                 >
                                   <svg
                                     className="h-4 w-4"
@@ -1794,10 +2115,10 @@ export default function MyListingsPage() {
                   id="edit-listing-title"
                   className="font-display text-lg sm:text-xl font-bold text-[var(--ink)]"
                 >
-                  განცხადების რედაქტირება
+                  {t.profile.editModalTitle}
                 </h3>
                 <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-                  განაახლეთ აღწერა ან საკონტაქტო მონაცემები
+                  {copy.editModalSub}
                 </p>
               </div>
               <button
@@ -1805,7 +2126,7 @@ export default function MyListingsPage() {
                 disabled={isProcessing}
                 onClick={() => setEditingListing(null)}
                 className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-soft)] hover:bg-[var(--paper)] hover:text-[var(--ink)] transition cursor-pointer"
-                aria-label="დახურვა"
+                aria-label={t.common.close}
               >
                 <svg
                   className="h-5 w-5"
@@ -1837,8 +2158,8 @@ export default function MyListingsPage() {
                     className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
                   >
                     {editingListing.tone === "gift"
-                      ? "ცხოველის სახელი *"
-                      : "ცხოველის სახელი"}
+                      ? copy.fieldPetNameRequired
+                      : copy.fieldPetName}
                   </label>
                   <input
                     id="edit-pet-name"
@@ -1850,7 +2171,7 @@ export default function MyListingsPage() {
                         prev ? { ...prev, name: e.target.value } : prev,
                       )
                     }
-                    placeholder="უცნობი"
+                    placeholder={t.common.unknown}
                     className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                   />
                 </div>
@@ -1861,7 +2182,7 @@ export default function MyListingsPage() {
                       htmlFor="edit-reward"
                       className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
                     >
-                      ჯილდო (სურვილისამებრ)
+                      {copy.fieldReward}
                     </label>
                     <input
                       id="edit-reward"
@@ -1873,7 +2194,7 @@ export default function MyListingsPage() {
                           prev ? { ...prev, reward: e.target.value } : prev,
                         )
                       }
-                      placeholder="მაგ. 200 ₾"
+                      placeholder={copy.fieldRewardPlaceholder}
                       className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
@@ -1886,7 +2207,7 @@ export default function MyListingsPage() {
                     htmlFor="edit-phone"
                     className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
                   >
-                    საკონტაქტო ტელეფონი *
+                    {copy.fieldPhone}
                   </label>
                   <input
                     id="edit-phone"
@@ -1910,7 +2231,7 @@ export default function MyListingsPage() {
                     htmlFor="edit-contact-name"
                     className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
                   >
-                    საკონტაქტო პირი
+                    {copy.fieldContactName}
                   </label>
                   <input
                     id="edit-contact-name"
@@ -1922,7 +2243,7 @@ export default function MyListingsPage() {
                         prev ? { ...prev, contactName: e.target.value } : prev,
                       )
                     }
-                    placeholder="თქვენი სახელი"
+                    placeholder={copy.yourNamePlaceholder}
                     className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                   />
                 </div>
@@ -1945,7 +2266,7 @@ export default function MyListingsPage() {
                       prev ? { ...prev, contactSocial: e.target.value } : prev,
                     )
                   }
-                  placeholder="ბმული ან საკონტაქტო სახელი"
+                  placeholder={copy.fieldSocialPlaceholder}
                   className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                 />
               </div>
@@ -1955,7 +2276,7 @@ export default function MyListingsPage() {
                   htmlFor="edit-description"
                   className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
                 >
-                  აღწერა და განსაკუთრებული ნიშნები
+                  {copy.fieldDescription}
                 </label>
                 <textarea
                   id="edit-description"
@@ -1967,7 +2288,7 @@ export default function MyListingsPage() {
                       prev ? { ...prev, description: e.target.value } : prev,
                     )
                   }
-                  placeholder="დამატებითი დეტალები ცხოველის შესახებ..."
+                  placeholder={copy.fieldDescriptionPlaceholder}
                   className="w-full resize-y rounded-xl border border-[var(--mist)] bg-white p-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                 />
               </div>
@@ -1979,14 +2300,14 @@ export default function MyListingsPage() {
                   onClick={() => setEditingListing(null)}
                   className="h-10 rounded-xl border border-[var(--mist)] bg-white hover:bg-[var(--paper)] px-4 text-xs font-semibold text-[var(--ink-soft)] transition cursor-pointer"
                 >
-                  გაუქმება
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isProcessing}
                   className="h-10 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] px-5 text-xs font-semibold text-white shadow-2xs transition disabled:opacity-50 cursor-pointer"
                 >
-                  {isProcessing ? "ინახება..." : "ცვლილებების შენახვა"}
+                  {isProcessing ? t.common.saving : copy.saveChanges}
                 </button>
               </div>
             </form>
@@ -2028,11 +2349,10 @@ export default function MyListingsPage() {
               id="delete-listing-title"
               className="font-display text-lg font-bold text-[var(--ink)]"
             >
-              განცხადების წაშლა
+              {copy.deleteListingTitle}
             </h3>
             <p className="mt-2 text-xs sm:text-sm text-[var(--ink-soft)] leading-relaxed">
-              დარწმუნებული ხართ, რომ გსურთ განცხადების წაშლა? ეს მოქმედება
-              შეუქცევადია და განცხადება გაქრება რუკიდან.
+              {copy.deleteConfirmBody}
             </p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
@@ -2041,7 +2361,7 @@ export default function MyListingsPage() {
                 disabled={isProcessing}
                 className="h-10 flex-1 rounded-xl border border-[var(--mist)] bg-white hover:bg-[var(--paper)] px-4 text-xs font-semibold text-[var(--ink)] transition cursor-pointer"
               >
-                გაუქმება
+                {t.common.cancel}
               </button>
               <button
                 type="button"
@@ -2049,7 +2369,7 @@ export default function MyListingsPage() {
                 disabled={isProcessing}
                 className="h-10 flex-1 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 text-xs font-semibold text-white shadow-2xs transition disabled:opacity-50 cursor-pointer"
               >
-                {isProcessing ? "იშლება..." : "წაშლა"}
+                {isProcessing ? copy.deleting : t.profile.deleteBtn}
               </button>
             </div>
           </div>

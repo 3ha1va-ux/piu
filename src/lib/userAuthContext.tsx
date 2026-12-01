@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
+import { getDictionary, useI18n, type Locale } from "@/lib/i18n";
 
 export interface UserProfile {
   id: string;
@@ -27,11 +28,7 @@ interface UserAuthContextType {
   openAuthModal: () => void;
   closeAuthModal: () => void;
   clearAuthError: () => void;
-  sendEmailOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
-  verifyEmailOtp: (
-    email: string,
-    token: string,
-  ) => Promise<{ ok: boolean; error?: string }>;
+  sendEmailLink: (email: string) => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   updateProfileName: (newName: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -39,6 +36,7 @@ interface UserAuthContextType {
 
 const UserAuthContext = createContext<UserAuthContextType | undefined>(undefined);
 const SESSION_RETURN_TO_KEY = "piu_auth_return_to";
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function getAuthUrlError(): string | null {
   if (typeof window === "undefined") return null;
@@ -142,7 +140,8 @@ function mapSupabaseUser(rawUser: any): UserProfile {
   };
 }
 
-function translateAuthError(msg: string): string {
+function translateAuthError(msg: string, locale: Locale = "ka"): string {
+  const a = getDictionary(locale).auth;
   const lower = msg.toLowerCase();
   if (
     lower.includes("valid email") ||
@@ -150,32 +149,33 @@ function translateAuthError(msg: string): string {
     lower.includes("unable to validate email") ||
     lower.includes("email_address_invalid")
   ) {
-    return "გთხოვთ მიუთითოთ სწორი ელფოსტის მისამართი.";
+    return a.errInvalidEmail;
+  }
+  if (lower.includes("60 seconds") || lower.includes("security purposes")) {
+    return a.errWait60;
   }
   if (
     lower.includes("rate limit") ||
     lower.includes("over_email_send_rate_limit") ||
-    lower.includes("60 seconds") ||
-    lower.includes("security purposes") ||
     lower.includes("too many requests")
   ) {
-    return "უსაფრთხოების მიზნით, კოდის ხელახლა მოთხოვნა შეგიძლიათ 60 წამში ერთხელ.";
+    return a.errRateLimit;
   }
   if (lower.includes("provider is not enabled")) {
-    return "Google ავტორიზაცია ჯერ გააქტიურებული არ არის. გთხოვთ გამოიყენოთ ელფოსტა.";
+    return a.errGoogleDisabled;
   }
   if (
     lower.includes("access_denied") ||
     lower.includes("user denied") ||
     lower.includes("popup_closed")
   ) {
-    return "ავტორიზაცია გაუქმდა. გთხოვთ სცადოთ თავიდან.";
+    return a.errCancelled;
   }
   if (lower.includes("signups not allowed") || lower.includes("signup_disabled")) {
-    return "ახალი ანგარიშის რეგისტრაცია დროებით შეზღუდულია.";
+    return a.errSignupDisabled;
   }
   if (lower.includes("redirect_to") || lower.includes("redirect url")) {
-    return "გადამისამართების მისამართი არასწორია. გთხოვთ დაუკავშირდეთ ადმინისტრაციას.";
+    return a.errRedirect;
   }
   if (
     lower.includes("token has expired") ||
@@ -185,12 +185,13 @@ function translateAuthError(msg: string): string {
     lower.includes("invalid") ||
     lower.includes("expired")
   ) {
-    return "კოდი არასწორია ან ვადა გაუვიდა. გთხოვთ სცადოთ თავიდან.";
+    return a.errExpired;
   }
   return msg;
 }
 
 export function UserAuthProvider({ children }: { children: ReactNode }) {
+  const { locale } = useI18n();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -236,9 +237,37 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     });
 
+    const syncSession = () => {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (!mounted) return;
+        if (session?.user) {
+          setUser(mapSupabaseUser(session.user));
+          setIsAuthModalOpen(false);
+          setAuthError(null);
+        }
+      });
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && (e.key.startsWith("sb-") || e.key.includes("supabase"))) {
+        syncSession();
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        syncSession();
+      }
+    };
+
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -249,12 +278,12 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  const sendEmailOtp = useCallback(async (email: string) => {
+  const sendEmailLink = useCallback(async (email: string) => {
     try {
       setAuthError(null);
       const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes("@")) {
-        return { ok: false, error: "გთხოვთ მიუთითოთ სწორი ელფოსტა." };
+      if (!EMAIL_REGEX.test(cleanEmail)) {
+        return { ok: false, error: getDictionary(locale).auth.errInvalidEmail };
       }
 
       const emailRedirectTo = saveReturnPath();
@@ -268,60 +297,15 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (error) {
-        return { ok: false, error: translateAuthError(error.message) };
+        return { ok: false, error: translateAuthError(error.message, locale) };
       }
 
       return { ok: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: translateAuthError(message) };
+      return { ok: false, error: translateAuthError(message, locale) };
     }
-  }, []);
-
-  const verifyEmailOtp = useCallback(async (email: string, token: string) => {
-    try {
-      setAuthError(null);
-      const cleanEmail = email.trim().toLowerCase();
-      const cleanToken = token.replace(/\D+/g, "");
-
-      if (cleanToken.length < 6 || cleanToken.length > 8) {
-        return { ok: false, error: "შეიყვანეთ მეილში მიღებული 6 ან 8-ნიშნა კოდი." };
-      }
-
-      const otpTypes = ["email", "signup", "magiclink"] as const;
-      let lastErrorMessage = "კოდი არასწორია";
-
-      for (const otpType of otpTypes) {
-        const { data, error } = await supabase.auth.verifyOtp({
-          email: cleanEmail,
-          token: cleanToken,
-          type: otpType,
-        });
-
-        if (!error && data.user) {
-          setUser(mapSupabaseUser(data.user));
-          setIsAuthModalOpen(false);
-          setAuthError(null);
-          return { ok: true };
-        }
-
-        if (error?.message) {
-          lastErrorMessage = error.message;
-          if (error.message.toLowerCase().includes("rate limit")) {
-            break;
-          }
-        }
-      }
-
-      return {
-        ok: false,
-        error: translateAuthError(lastErrorMessage),
-      };
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: translateAuthError(message) };
-    }
-  }, []);
+  }, [locale]);
 
   const loginWithGoogle = useCallback(async () => {
     try {
@@ -333,36 +317,36 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
         options: {
           queryParams: {
             prompt: "select_account",
-            access_type: "offline",
           },
           redirectTo,
         },
       });
 
       if (error) {
-        return { ok: false, error: translateAuthError(error.message) };
+        return { ok: false, error: translateAuthError(error.message, locale) };
       }
 
       return { ok: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: translateAuthError(message) };
+      return { ok: false, error: translateAuthError(message, locale) };
     }
-  }, []);
+  }, [locale]);
 
   const updateProfileName = useCallback(async (newName: string) => {
     try {
       const cleanName = newName.trim().replace(/\s+/g, " ");
+      const dict = getDictionary(locale).auth;
       if (cleanName.length < 2) {
         return {
           ok: false,
-          error: "სახელი უნდა შედგებოდეს მინიმუმ 2 სიმბოლოსგან.",
+          error: dict.errNameMin,
         };
       }
       if (cleanName.length > 40) {
         return {
           ok: false,
-          error: "სახელი არ უნდა აღემატებოდეს 40 სიმბოლოს.",
+          error: dict.errNameMax,
         };
       }
 
@@ -374,7 +358,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (error) {
-        return { ok: false, error: translateAuthError(error.message) };
+        return { ok: false, error: translateAuthError(error.message, locale) };
       }
 
       if (data.user) {
@@ -386,9 +370,9 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: translateAuthError(message) };
+      return { ok: false, error: translateAuthError(message, locale) };
     }
-  }, []);
+  }, [locale]);
 
   const logout = useCallback(async () => {
     try {
@@ -423,8 +407,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       openAuthModal,
       closeAuthModal,
       clearAuthError,
-      sendEmailOtp,
-      verifyEmailOtp,
+      sendEmailLink,
       loginWithGoogle,
       updateProfileName,
       logout,
@@ -437,8 +420,7 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       openAuthModal,
       closeAuthModal,
       clearAuthError,
-      sendEmailOtp,
-      verifyEmailOtp,
+      sendEmailLink,
       loginWithGoogle,
       updateProfileName,
       logout,

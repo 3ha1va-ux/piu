@@ -4,6 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUserAuth } from "@/lib/userAuthContext";
+import { useI18n } from "@/lib/i18n";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 function getUserInitials(name?: string, email?: string): string {
   const source = (name || "").trim();
@@ -23,6 +25,7 @@ function getUserInitials(name?: string, email?: string): string {
 export default function SiteHeader() {
   const pathname = usePathname();
   const { user, openAuthModal, logout } = useUserAuth();
+  const { t } = useI18n();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
@@ -32,7 +35,6 @@ export default function SiteHeader() {
     user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,
   );
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -54,10 +56,10 @@ export default function SiteHeader() {
   }, []);
 
   const navLinks = [
-    { name: "რუკა", href: "/" },
-    { name: "ძებნა", href: "/dzieba" },
-    { name: "რჩევები", href: "/rchevebi" },
-    { name: "წესები", href: "/wesebi" },
+    { name: t.nav.map, href: "/" },
+    { name: t.nav.search, href: "/dzieba" },
+    { name: t.nav.advice, href: "/rchevebi" },
+    { name: t.nav.rules, href: "/wesebi" },
   ];
 
   return (
@@ -92,7 +94,11 @@ export default function SiteHeader() {
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <div className="hidden lg:block">
+            <LanguageSwitcher compact />
+          </div>
+
           {/* Add Listing Button */}
           <Link
             href="/gancxadeba"
@@ -101,7 +107,7 @@ export default function SiteHeader() {
             <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
             </svg>
-            <span>განცხადების დამატება</span>
+            <span>{t.nav.addListing}</span>
           </Link>
 
           {/* User Auth Button */}
@@ -133,11 +139,10 @@ export default function SiteHeader() {
                 </svg>
               </button>
 
-              {/* Dropdown Menu */}
               {dropdownOpen && (
                 <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-white p-2 shadow-xl border border-[var(--mist)] text-sm animate-in fade-in duration-100">
                   <div className="px-3 py-2.5 border-b border-[var(--mist)]/60 text-xs">
-                    <p className="font-semibold text-[var(--ink)] truncate">{user.name || "მომხმარებელი"}</p>
+                    <p className="font-semibold text-[var(--ink)] truncate">{user.name || t.common.user}</p>
                     <p className="text-[var(--ink-soft)] truncate mt-0.5">{user.email}</p>
                   </div>
 
@@ -150,8 +155,13 @@ export default function SiteHeader() {
                       <svg className="w-4 h-4 text-[var(--moss)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                       </svg>
-                      <span>პირადი კაბინეტი</span>
+                      <span>{t.nav.profileCabinet}</span>
                     </Link>
+
+                    <div className="lg:hidden px-3 py-2 border-t border-[var(--mist)]/60 mt-1 flex items-center justify-between">
+                      <span className="text-xs text-[var(--ink-soft)]">{t.nav.language}</span>
+                      <LanguageSwitcher compact />
+                    </div>
 
                     <div className="border-t border-[var(--mist)]/60 my-1"></div>
 
@@ -160,12 +170,12 @@ export default function SiteHeader() {
                         setDropdownOpen(false);
                         logout();
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-red-50 text-red-600 transition text-xs font-medium text-left"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-red-50 text-red-600 transition text-xs font-medium text-left cursor-pointer"
                     >
                       <svg className="w-4 h-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                       </svg>
-                      <span>გასვლა</span>
+                      <span>{t.nav.logout}</span>
                     </button>
                   </div>
                 </div>
@@ -174,12 +184,12 @@ export default function SiteHeader() {
           ) : (
             <button
               onClick={openAuthModal}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--mist)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] shadow-xs transition hover:bg-[var(--paper)]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--mist)] bg-white px-3.5 text-xs font-semibold text-[var(--ink)] shadow-xs transition hover:bg-[var(--paper)] cursor-pointer"
             >
               <svg className="w-4 h-4 text-[var(--ink-soft)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
-              <span>შესვლა</span>
+              <span>{t.nav.login}</span>
             </button>
           )}
 
@@ -187,7 +197,7 @@ export default function SiteHeader() {
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--ink)] hover:bg-[var(--paper)] transition active:scale-95 touch-manipulation"
-            aria-label="მენიუ"
+            aria-label={t.nav.menu}
             aria-expanded={mobileMenuOpen}
           >
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -204,6 +214,10 @@ export default function SiteHeader() {
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-[var(--mist)]/70 bg-white/95 backdrop-blur-md px-4 py-3 space-y-2 text-sm shadow-lg animate-in slide-in-from-top-2 duration-150">
+          <div className="flex items-center justify-between px-3.5 py-1.5">
+            <span className="text-xs font-semibold text-[var(--ink-soft)]">{t.nav.language}</span>
+            <LanguageSwitcher compact />
+          </div>
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -232,7 +246,7 @@ export default function SiteHeader() {
                   <svg className="w-4 h-4 text-[var(--moss)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                   </svg>
-                  <span>პირადი კაბინეტი</span>
+                  <span>{t.nav.profileCabinet}</span>
                 </Link>
                 <button
                   type="button"
@@ -245,7 +259,7 @@ export default function SiteHeader() {
                   <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                   </svg>
-                  <span className="truncate">გასვლა ({user.email})</span>
+                  <span className="truncate">{t.nav.logout} ({user.email})</span>
                 </button>
               </>
             ) : (
@@ -260,7 +274,7 @@ export default function SiteHeader() {
                 <svg className="w-4 h-4 text-[var(--moss)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                 </svg>
-                <span>შესვლა / რეგისტრაცია</span>
+                <span>{t.nav.loginOrRegister}</span>
               </button>
             )}
             <Link
@@ -271,7 +285,7 @@ export default function SiteHeader() {
               <svg className="w-4 h-4 text-[var(--ink-soft)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
               </svg>
-              <span>კონფიდენციალურობა</span>
+              <span>{t.nav.privacy}</span>
             </Link>
           </div>
           <div className="pt-1">
@@ -281,7 +295,7 @@ export default function SiteHeader() {
               className="flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white font-semibold text-sm shadow-sm transition active:scale-[0.99] touch-manipulation"
             >
               <span>+</span>
-              <span>განცხადების დამატება</span>
+              <span>{t.nav.addListing}</span>
             </Link>
           </div>
         </div>

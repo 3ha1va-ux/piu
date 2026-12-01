@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Georgian, Noto_Serif_Georgian } from "next/font/google";
+import { LanguageProvider } from "@/lib/i18n";
 import { UserAuthProvider } from "@/lib/userAuthContext";
 import AuthModal from "@/components/auth/AuthModal";
 import TelemetryCollector from "@/components/TelemetryCollector";
@@ -107,11 +108,13 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full antialiased" suppressHydrationWarning>
-        <UserAuthProvider>
-          {children}
-          <AuthModal />
-          <TelemetryCollector />
-        </UserAuthProvider>
+        <LanguageProvider>
+          <UserAuthProvider>
+            {children}
+            <AuthModal />
+            <TelemetryCollector />
+          </UserAuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

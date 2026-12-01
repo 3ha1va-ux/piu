@@ -9,17 +9,11 @@ import type {
   PetListing,
 } from "@/data/listings-types";
 import { listingIconUrl } from "@/lib/listingMedia";
-import { markerVisual, TONE_COLORS, TONE_LABELS } from "@/lib/markerStyles";
+import { markerVisual, TONE_COLORS } from "@/lib/markerStyles";
+import { useI18n } from "@/lib/i18n";
 
 const TONE_OPTIONS: ListingTone[] = ["lost", "gift", "found"];
 const ANIMAL_OPTIONS: AnimalType[] = ["ძაღლი", "კატა"];
-
-const SORT_OPTIONS: { value: ListingSort; label: string }[] = [
-  { value: "created_desc", label: "ატვირთვა: ახალი → ძველი" },
-  { value: "created_asc", label: "ატვირთვა: ძველი → ახალი" },
-  { value: "event_desc", label: "მოვლენის თარიღი: ახალი → ძველი" },
-  { value: "event_asc", label: "მოვლენის თარიღი: ძველი → ახალი" },
-];
 
 export type PlaceSuggestion = {
   label: string;
@@ -50,6 +44,13 @@ export default function SearchConsole({
   onSelectListing,
   onSelectPlace,
 }: SearchConsoleProps) {
+  const { t, toneLabel, animalLabel, caption } = useI18n();
+  const sortOptions: { value: ListingSort; label: string }[] = [
+    { value: "created_desc", label: t.search.sortCreatedDesc },
+    { value: "created_asc", label: t.search.sortCreatedAsc },
+    { value: "event_desc", label: t.search.sortEventDesc },
+    { value: "event_asc", label: t.search.sortEventAsc },
+  ];
   const [q, setQ] = useState("");
   const [tones, setTones] = useState<ListingTone[]>([]);
   const [animals, setAnimals] = useState<AnimalType[]>([]);
@@ -212,10 +213,10 @@ export default function SearchConsole({
     isMap && (visiblePlaces.length > 0 || showPlacesLoading) ? (
       <div className="mb-3">
         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">
-          ადგილები
+          {t.search.placesHeading}
         </p>
         {showPlacesLoading && visiblePlaces.length === 0 ? (
-          <p className="text-sm text-ink-soft">ადგილები იძებნება…</p>
+          <p className="text-sm text-ink-soft">{t.search.searchingPlaces}</p>
         ) : null}
         <ul className="space-y-1">
           {visiblePlaces.map((place) => (
@@ -257,12 +258,12 @@ export default function SearchConsole({
   const resultsList = (
     <>
       {placesList}
-      {loading ? <p className="text-sm text-ink-soft">განცხადებები იძებნება…</p> : null}
+      {loading ? <p className="text-sm text-ink-soft">{t.search.searchingListings}</p> : null}
       {visibleSearched && !loading ? (
         <p className="mb-2 text-xs text-ink-soft">
-          განცხადებები: {visibleTotal}
+          {t.search.resultsCount} {visibleTotal}
           {visibleTotal > visibleItems.length
-            ? ` · ჩანს ${visibleItems.length}`
+            ? ` · ${t.search.showingCount} ${visibleItems.length}`
             : ""}
         </p>
       ) : null}
@@ -305,15 +306,15 @@ export default function SearchConsole({
                   className="text-[11px] font-semibold uppercase tracking-wide"
                   style={{ color: visual.color }}
                 >
-                  {visual.caption}
+                  {caption(item.animal, item.tone)}
                 </p>
                 <p className="truncate font-[family-name:var(--font-display)] text-base font-semibold text-ink">
                   {item.name}
                 </p>
                 <p className="truncate text-sm text-ink-soft">{item.place}</p>
                 <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-soft">
-                  {eventLabel ? <span>მოვლენა: {eventLabel}</span> : null}
-                  {createdLabel ? <span>ატვირთვა: {createdLabel}</span> : null}
+                  {eventLabel ? <span>{t.search.eventDate} {eventLabel}</span> : null}
+                  {createdLabel ? <span>{t.search.uploadedDate} {createdLabel}</span> : null}
                   {item.contactPhone ? <span>{item.contactPhone}</span> : null}
                 </div>
               </div>
@@ -338,13 +339,13 @@ export default function SearchConsole({
                       href={`/gancxadeba/${encodeURIComponent(item.id)}`}
                       className="text-sm font-semibold text-moss hover:text-leaf"
                     >
-                      ვრცლად
+                      {t.common.more}
                     </Link>
                     <Link
                       href={`/?focus=${encodeURIComponent(item.id)}`}
                       className="text-xs font-medium text-ink-soft hover:text-ink"
                     >
-                      რუკა
+                      {t.common.map}
                     </Link>
                   </div>
                 </div>
@@ -356,7 +357,7 @@ export default function SearchConsole({
 
       {visibleSearched && !loading && visibleItems.length === 0 ? (
         <p className="rounded-xl bg-paper px-3 py-4 text-center text-sm text-ink-soft">
-          ამ მოთხოვნით განცხადება ვერ მოიძებნა.
+          {t.search.noResults}
         </p>
       ) : null}
     </>
@@ -396,7 +397,7 @@ export default function SearchConsole({
               setExpanded(true);
             }}
             onFocus={() => setExpanded(true)}
-            placeholder="ადგილი, სახელი, ტელეფონი…"
+            placeholder={t.search.mapPlaceholder}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
@@ -436,8 +437,8 @@ export default function SearchConsole({
           ) : (
             <Link
               href="/dzieba"
-              title="დეტალური ძებნა და ფილტრები"
-              aria-label="დეტალური ძებნა"
+              title={t.nav.detailedSearch}
+              aria-label={t.nav.detailedSearch}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft/75 transition hover:bg-paper hover:text-moss"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -500,8 +501,8 @@ export default function SearchConsole({
                 }}
                 placeholder={
                   isMap
-                    ? "ადგილი, სახელი, ტელეფონი…"
-                    : "სახელი, ტელეფონი, მისამართი…"
+                    ? t.search.mapPlaceholder
+                    : t.search.pagePlaceholder
                 }
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || !isMap) return;
@@ -535,7 +536,7 @@ export default function SearchConsole({
                 className="hidden shrink-0 rounded-lg border border-moss/15 px-2.5 py-2.5 text-xs font-semibold text-ink-soft transition hover:bg-paper md:inline-flex"
                 aria-expanded={expanded}
               >
-                {expanded ? "დახურვა" : "ფილტრი"}
+                {expanded ? t.common.close : t.nav.filter}
               </button>
             ) : null}
           </div>
@@ -550,7 +551,7 @@ export default function SearchConsole({
             >
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                  სტატუსი
+                  {t.map.statusLabel}
                 </legend>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {TONE_OPTIONS.map((tone) => {
@@ -570,7 +571,7 @@ export default function SearchConsole({
                           className="inline-block h-2 w-2 rounded-full"
                           style={{ backgroundColor: TONE_COLORS[tone].pin }}
                         />
-                        {TONE_LABELS[tone]}
+                        {toneLabel(tone)}
                       </button>
                     );
                   })}
@@ -579,7 +580,7 @@ export default function SearchConsole({
 
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                  ცხოველი
+                  {t.map.animalLabel}
                 </legend>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {ANIMAL_OPTIONS.map((animal) => {
@@ -595,7 +596,7 @@ export default function SearchConsole({
                             : "bg-paper text-ink-soft hover:text-ink"
                         }`}
                       >
-                        {animal}
+                        {animalLabel(animal)}
                       </button>
                     );
                   })}
@@ -604,19 +605,19 @@ export default function SearchConsole({
 
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                  პერიოდი (დან – მდე)
+                  {t.search.periodLabel}
                 </legend>
                 <div className="mt-1.5 grid grid-cols-2 gap-2">
                   <input
                     type="date"
-                    aria-label="საწყისი თარიღი"
+                    aria-label="Date from"
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
                     className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
                   />
                   <input
                     type="date"
-                    aria-label="საბოლოო თარიღი"
+                    aria-label="Date to"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
                     className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
@@ -626,14 +627,14 @@ export default function SearchConsole({
 
               <fieldset>
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                  დალაგება
+                  {t.search.sortLabel}
                 </legend>
                 <select
                   value={sort}
                   onChange={(e) => setSort(e.target.value as ListingSort)}
                   className="mt-1.5 h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
                 >
-                  {SORT_OPTIONS.map((option) => (
+                  {sortOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
                     </option>

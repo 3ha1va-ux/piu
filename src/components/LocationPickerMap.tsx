@@ -17,7 +17,57 @@ import {
   GEORGIA_ZOOM,
 } from "@/data/listings-types";
 import { useClientReady } from "@/lib/useClientReady";
+import { useI18n, type Locale } from "@/lib/i18n";
 import "leaflet/dist/leaflet.css";
+
+const COPY: Record<
+  Locale,
+  {
+    outsideGeorgia: string;
+    geoDenied: string;
+    geoTimeout: string;
+    geoFailed: string;
+    locateAria: string;
+    locating: string;
+  }
+> = {
+  ka: {
+    outsideGeorgia:
+      "თქვენი მიმდებარეობა საქართველოს ფარგლებს გარეთაა — მონიშნეთ წერტილი რუკაზე.",
+    geoDenied:
+      "ლოკაციაზე წვდომა დაბლოკილია — ჩართეთ ბრაუზერის პარამეტრებში ან მონიშნეთ რუკაზე ხელით.",
+    geoTimeout:
+      "ლოკაციის დადგენის დრო ამოიწურა — სცადეთ თავიდან ან მონიშნეთ რუკაზე.",
+    geoFailed:
+      "მიმდებარეობის დადგენა ვერ მოხერხდა — მონიშნეთ წერტილი რუკაზე.",
+    locateAria: "ჩემი მდებარეობის მონიშვნა",
+    locating: "იძებნება…",
+  },
+  en: {
+    outsideGeorgia:
+      "Your location is outside Georgia — please pick a point on the map.",
+    geoDenied:
+      "Location access is blocked — enable it in browser settings or pick manually on the map.",
+    geoTimeout:
+      "Location request timed out — try again or pick a point on the map.",
+    geoFailed:
+      "Could not determine your location — please pick a point on the map.",
+    locateAria: "Pin my current location",
+    locating: "Locating…",
+  },
+  ru: {
+    outsideGeorgia:
+      "Ваше местоположение за пределами Грузии — отметьте точку на карте.",
+    geoDenied:
+      "Доступ к геолокации заблокирован — разрешите его в настройках браузера или укажите точку на карте вручную.",
+    geoTimeout:
+      "Время определения местоположения истекло — попробуйте ещё раз или укажите точку на карте.",
+    geoFailed:
+      "Не удалось определить местоположение — отметьте точку на карте.",
+    locateAria: "Отметить моё местоположение",
+    locating: "Поиск…",
+  },
+};
 
 type LocationPickerMapProps = {
   lat: number | null;
@@ -78,13 +128,15 @@ export default function LocationPickerMap({
   onPick,
   onLocateError,
 }: LocationPickerMapProps) {
+  const { locale, t } = useI18n();
+  const copy = COPY[locale];
   const ready = useClientReady();
   const [locating, setLocating] = useState(false);
 
   function handleLocateMe() {
     if (locating) return;
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
-      onLocateError?.("თქვენს მოწყობილობას არ აქვს GPS / ლოკაციის მხარდაჭერა.");
+      onLocateError?.(t.map.geoNotSupported);
       return;
     }
 
@@ -94,9 +146,7 @@ export default function LocationPickerMap({
       setLocating(false);
       const { latitude, longitude } = pos.coords;
       if (!isInsideGeorgia(latitude, longitude)) {
-        onLocateError?.(
-          "თქვენი მიმდებარეობა საქართველოს ფარგლებს გარეთაა — მონიშნეთ წერტილი რუკაზე.",
-        );
+        onLocateError?.(copy.outsideGeorgia);
         return;
       }
       onPick(latitude, longitude);
@@ -105,13 +155,11 @@ export default function LocationPickerMap({
     const reportGeoFailure = (err: GeolocationPositionError) => {
       setLocating(false);
       if (err.code === err.PERMISSION_DENIED) {
-        onLocateError?.(
-          "ლოკაციაზე წვდომა დაბლოკილია — ჩართეთ ბრაუზერის პარამეტრებში ან მონიშნეთ რუკაზე ხელით.",
-        );
+        onLocateError?.(copy.geoDenied);
       } else if (err.code === err.TIMEOUT) {
-        onLocateError?.("ლოკაციის დადგენის დრო ამოიწურა — სცადეთ თავიდან ან მონიშნეთ რუკაზე.");
+        onLocateError?.(copy.geoTimeout);
       } else {
-        onLocateError?.("მიმდებარეობის დადგენა ვერ მოხერხდა — მონიშნეთ წერტილი რუკაზე.");
+        onLocateError?.(copy.geoFailed);
       }
     };
 
@@ -135,7 +183,7 @@ export default function LocationPickerMap({
   if (!ready) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#d8e6df] text-sm text-moss">
-        რუკა იტვირთება…
+        {t.map.loadingMap}
       </div>
     );
   }
@@ -176,7 +224,7 @@ export default function LocationPickerMap({
         type="button"
         onClick={handleLocateMe}
         disabled={locating}
-        aria-label="ჩემი მდებარეობის მონიშვნა"
+        aria-label={copy.locateAria}
         className="absolute top-2.5 right-2.5 z-[1000] inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-black/10 bg-white/95 px-3 py-1.5 text-xs font-semibold text-[var(--moss)] shadow-[0_4px_14px_rgba(20,32,28,0.16)] backdrop-blur-xs transition hover:bg-white active:scale-95 disabled:opacity-70 touch-manipulation cursor-pointer"
       >
         {locating ? (
@@ -195,7 +243,7 @@ export default function LocationPickerMap({
             <circle cx="12" cy="12" r="7" />
           </svg>
         )}
-        <span>{locating ? "იძებნება…" : "ჩემი მდებარეობა"}</span>
+        <span>{locating ? copy.locating : t.create.locateBtn}</span>
       </button>
     </div>
   );

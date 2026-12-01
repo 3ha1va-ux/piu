@@ -1,6 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useI18n } from "@/lib/i18n";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 export default function SiteFooter() {
+  const { t } = useI18n();
+
   return (
     <footer className="mt-10 border-t border-[var(--mist)]/80 bg-white py-6 text-xs text-[var(--ink-soft)]">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
@@ -13,30 +19,31 @@ export default function SiteFooter() {
               piu.ge
             </Link>
             <span className="text-[11px] text-[var(--ink-soft)]">
-              — დაკარგული და ნაპოვნი ცხოველების პლატფორმა
+              {t.footer.tagline}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-medium">
             <Link href="/dzieba" className="hover:text-[var(--moss)] transition">
-              კატალოგი
+              {t.nav.search}
             </Link>
             <Link href="/rchevebi" className="hover:text-[var(--moss)] transition">
-              რჩევები
+              {t.nav.advice}
             </Link>
             <Link href="/wesebi" className="hover:text-[var(--moss)] transition">
-              საიტის წესები
+              {t.nav.rulesFull}
             </Link>
             <Link href="/privacy" className="hover:text-[var(--moss)] transition">
-              კონფიდენციალურობა
+              {t.nav.privacy}
             </Link>
+            <LanguageSwitcher compact />
           </div>
         </div>
 
         <div className="pt-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-center sm:text-left">
-          <p>© {new Date().getFullYear()} piu.ge — ყველა უფლება დაცულია.</p>
+          <p>© {new Date().getFullYear()} piu.ge — {t.footer.rights}</p>
           <p>
-            კონტაქტი & მხარდაჭერა:{" "}
+            {t.footer.support}{" "}
             <a
               href="mailto:support@piu.ge"
               className="font-semibold text-[var(--moss)] hover:underline"

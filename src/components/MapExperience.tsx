@@ -28,6 +28,8 @@ import type {
   ViewportPayload,
 } from "@/components/PetMap";
 import { useUserAuth } from "@/lib/userAuthContext";
+import { useI18n } from "@/lib/i18n";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 const FOCUS_STORAGE_KEY = "ipove-map-focus";
 
@@ -149,14 +151,16 @@ function FilterFields({
   onAnimal: (value: AnimalType) => void;
   dense?: boolean;
 }) {
+  const { t, toneLabel, animalLabel } = useI18n();
+
   return (
     <div className={dense ? "space-y-4" : "space-y-3"}>
       <fieldset>
         <legend className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-          სტატუსი
+          {t.map.statusLabel}
         </legend>
         <ul className={`mt-1.5 ${dense ? "grid grid-cols-1 gap-2" : "flex flex-col gap-1"}`}>
-          {TONE_OPTIONS.map(({ value, label }) => {
+          {TONE_OPTIONS.map(({ value }) => {
             const checked = toneFilters.includes(value);
             const color = TONE_COLORS[value].pin;
             return (
@@ -177,7 +181,7 @@ function FilterFields({
                     style={{ backgroundColor: color }}
                     aria-hidden
                   />
-                  {label}
+                  {toneLabel(value)}
                 </button>
               </li>
             );
@@ -187,10 +191,10 @@ function FilterFields({
 
       <fieldset>
         <legend className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-          ცხოველი
+          {t.map.animalLabel}
         </legend>
         <ul className="mt-1.5 grid grid-cols-2 gap-1.5">
-          {ANIMAL_OPTIONS.map(({ value, label }) => {
+          {ANIMAL_OPTIONS.map(({ value }) => {
             const checked = animalFilters.includes(value);
             const color = ANIMAL_COLORS[value];
             return (
@@ -225,7 +229,7 @@ function FilterFields({
                     }
                     aria-hidden
                   />
-                  {label}
+                  {animalLabel(value)}
                 </button>
               </li>
             );
@@ -246,6 +250,7 @@ function NavIcon({ children }: { children: ReactNode }) {
 
 export default function MapExperience() {
   const { user, openAuthModal, logout } = useUserAuth();
+  const { t } = useI18n();
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const showAvatarImage = Boolean(
     user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,
@@ -619,33 +624,6 @@ export default function MapExperience() {
               />
             </div>
 
-            {/* Segmented Quick Navigation Dock (42px height) */}
-            <nav
-              aria-label="სწრაფი ნავიგაცია"
-              className="hidden h-[42px] shrink-0 items-center rounded-xl border border-ink/10 bg-white/95 p-1 shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md lg:inline-flex"
-            >
-              <Link
-                href="/dzieba"
-                className="inline-flex h-[32px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold text-ink-soft transition hover:bg-paper hover:text-ink"
-              >
-                <svg className="h-3.5 w-3.5 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <circle cx="11" cy="11" r="6.5" />
-                  <path strokeLinecap="round" d="M20 20l-3.2-3.2" />
-                </svg>
-                <span>კატალოგი</span>
-              </Link>
-              <span className="mx-0.5 h-3.5 w-px bg-ink/10" aria-hidden />
-              <Link
-                href="/rchevebi"
-                className="inline-flex h-[32px] items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-semibold text-ink-soft transition hover:bg-paper hover:text-ink"
-              >
-                <svg className="h-3.5 w-3.5 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-                <span>რჩევები</span>
-              </Link>
-            </nav>
-
             {/* Primary CTA Button (42px height) */}
             <Link
               href="/gancxadeba"
@@ -654,17 +632,17 @@ export default function MapExperience() {
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
               </svg>
-              <span>დამატება</span>
+              <span>{t.nav.addShort}</span>
             </Link>
 
-            {/* Unified User Account & Navigation Capsule (Airbnb / Google Maps Pattern — 42px height) */}
+            {/* Unified User Account & Navigation Capsule (42px height) */}
             <div className="relative hidden md:block" ref={desktopMenuRef}>
               {user ? (
                 <button
                   type="button"
                   onClick={() => setDesktopMenuOpen((v) => !v)}
                   className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-ink/10 bg-white/95 pl-2 pr-2.5 text-[13px] font-semibold text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:border-moss/25 hover:bg-white cursor-pointer"
-                  aria-label="პროფილი და მენიუ"
+                  aria-label={t.nav.profile}
                   aria-expanded={desktopMenuOpen}
                 >
                   {showAvatarImage && user.avatarUrl ? (
@@ -705,7 +683,7 @@ export default function MapExperience() {
                   <svg className="h-4 w-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                   </svg>
-                  <span>შესვლა</span>
+                  <span>{t.nav.login}</span>
                 </button>
               )}
 
@@ -727,7 +705,7 @@ export default function MapExperience() {
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-ink">
-                        {user.name || "მომხმარებელი"}
+                        {user.name || t.common.user}
                       </p>
                       <p className="truncate text-[11px] text-ink-soft">
                         {user.email}
@@ -744,7 +722,7 @@ export default function MapExperience() {
                       <svg className="h-4 w-4 text-moss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                       </svg>
-                      <span>პირადი კაბინეტი & განცხადებები</span>
+                      <span>{t.nav.profileFull}</span>
                     </Link>
                     <Link
                       href="/dzieba"
@@ -755,7 +733,7 @@ export default function MapExperience() {
                         <circle cx="11" cy="11" r="6.5" />
                         <path strokeLinecap="round" d="M20 20l-3.2-3.2" />
                       </svg>
-                      <span>დეტალური ძებნა & კატალოგი</span>
+                      <span>{t.nav.detailedSearch}</span>
                     </Link>
                     <Link
                       href="/rchevebi"
@@ -765,7 +743,7 @@ export default function MapExperience() {
                       <svg className="h-4 w-4 text-moss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                       </svg>
-                      <span>რჩევები & გზამკვლევი</span>
+                      <span>{t.nav.adviceFull}</span>
                     </Link>
                   </div>
 
@@ -778,7 +756,7 @@ export default function MapExperience() {
                       <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                       </svg>
-                      <span>საიტის წესები</span>
+                      <span>{t.nav.rulesFull}</span>
                     </Link>
                     <Link
                       href="/privacy"
@@ -788,7 +766,7 @@ export default function MapExperience() {
                       <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                       </svg>
-                      <span>კონფიდენციალურობა</span>
+                      <span>{t.nav.privacy}</span>
                     </Link>
                   </div>
 
@@ -804,7 +782,7 @@ export default function MapExperience() {
                       <svg className="h-4 w-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                       </svg>
-                      <span>გასვლა</span>
+                      <span>{t.nav.logout}</span>
                     </button>
                   </div>
                 </div>
@@ -821,31 +799,22 @@ export default function MapExperience() {
           aria-hidden={!sidebarOpen}
         >
           <div className="shrink-0 px-4 pb-3 pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={resetToHome}
                 className="relative z-40 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-ink transition hover:text-moss cursor-pointer"
-                aria-label="piu.ge — მთავარ გვერდზე დაბრუნება"
+                aria-label="piu.ge"
               >
                 piu.ge
               </button>
-              <Link
-                href="/dzieba"
-                className="inline-flex items-center gap-1 rounded-lg bg-paper px-2.5 py-1 text-[11px] font-semibold text-moss transition hover:bg-mist/70"
-              >
-                <span>კატალოგი</span>
-                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </Link>
+              <LanguageSwitcher compact />
             </div>
             <h1 className="mt-2 font-[family-name:var(--font-display)] text-xl font-semibold leading-tight text-ink">
-              რუკაზე იპოვე
+              {t.map.title}
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-              დაკარგული, ჩუქდება და ნაპოვნი — კატები და ძაღლები მთელ
-              საქართველოში.
+              {t.map.subtitle}
             </p>
 
             <div className="mt-3">
@@ -859,7 +828,7 @@ export default function MapExperience() {
 
             <div className="mt-3 flex items-center justify-between border-t border-moss/10 pt-2.5 text-xs">
               <span className="font-medium text-ink-soft">
-                რუკაზე: <strong className="font-semibold text-ink">{loading ? "…" : totalMatched}</strong> განცხადება
+                {t.map.onMapPrefix} <strong className="font-semibold text-ink">{loading ? "…" : totalMatched}</strong> {t.map.listingsWord}
               </span>
               {filtersRestricted ? (
                 <button
@@ -871,7 +840,7 @@ export default function MapExperience() {
                   }}
                   className="font-semibold text-moss hover:underline cursor-pointer"
                 >
-                  გასუფთავება
+                  {t.common.clear}
                 </button>
               ) : null}
             </div>
@@ -892,11 +861,11 @@ export default function MapExperience() {
           </div>
 
           <div className="shrink-0 border-t border-moss/10 bg-paper/50 px-3 py-2 text-[11px] font-medium text-ink-soft flex items-center justify-center gap-2.5">
-            <Link href="/rchevebi" className="hover:text-moss transition">რჩევები</Link>
+            <Link href="/rchevebi" className="hover:text-moss transition">{t.nav.advice}</Link>
             <span className="text-ink-soft/40">·</span>
-            <Link href="/wesebi" className="hover:text-moss transition">წესები</Link>
+            <Link href="/wesebi" className="hover:text-moss transition">{t.nav.rules}</Link>
             <span className="text-ink-soft/40">·</span>
-            <Link href="/privacy" className="hover:text-moss transition">კონფიდენციალურობა</Link>
+            <Link href="/privacy" className="hover:text-moss transition">{t.nav.privacy}</Link>
           </div>
         </aside>
 
@@ -939,10 +908,10 @@ export default function MapExperience() {
               <div className="flex items-center justify-between px-5 pb-2 pt-3">
                 <div>
                   <p className="font-[family-name:var(--font-display)] text-lg font-semibold text-ink">
-                    ფილტრები
+                    {t.nav.filters}
                   </p>
                   <p className="text-xs text-ink-soft">
-                    რუკაზე: {loading ? "…" : totalMatched} განცხადება
+                    {t.map.onMapPrefix} {loading ? "…" : totalMatched} {t.map.listingsWord}
                   </p>
                 </div>
                 <button
@@ -950,7 +919,7 @@ export default function MapExperience() {
                   onClick={() => setFiltersOpen(false)}
                   className="inline-flex min-h-[40px] items-center rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink-soft hover:bg-mist/60 transition"
                 >
-                  მზადაა
+                  {t.common.done}
                 </button>
               </div>
               <div className="overflow-y-auto px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2">
@@ -971,14 +940,14 @@ export default function MapExperience() {
                     }}
                     className="flex-1 rounded-xl border border-moss/15 py-3 text-sm font-semibold text-ink-soft"
                   >
-                    გასუფთავება
+                    {t.common.clear}
                   </button>
                   <button
                     type="button"
                     onClick={() => setFiltersOpen(false)}
                     className="flex-[1.4] rounded-xl bg-moss py-3 text-sm font-semibold text-white"
                   >
-                    რუკაზე ნახვა
+                    {t.map.showOnMap}
                   </button>
                 </div>
               </div>
@@ -1008,13 +977,13 @@ export default function MapExperience() {
               <div className="flex items-center justify-between px-5 pb-3 pt-2 border-b border-[var(--mist)]/70">
                 <div className="flex items-center gap-2">
                   <span className="font-[family-name:var(--font-display)] text-lg font-bold text-ink">piu.ge</span>
-                  <span className="text-[11px] font-semibold text-moss bg-moss/10 px-2 py-0.5 rounded-full">მენიუ</span>
+                  <LanguageSwitcher compact />
                 </div>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full bg-paper text-ink-soft hover:bg-mist transition"
-                  aria-label="დახურვა"
+                  aria-label={t.common.close}
                 >
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -1035,8 +1004,8 @@ export default function MapExperience() {
                     </svg>
                   </span>
                   <div>
-                    <p className="font-bold text-sm text-ink">დეტალური ძებნა & კატალოგი</p>
-                    <p className="text-xs text-ink-soft">ყველა განცხადების გაფილტვრა</p>
+                    <p className="font-bold text-sm text-ink">{t.nav.detailedSearch}</p>
+                    <p className="text-xs text-ink-soft">{t.nav.detailedSearchSub}</p>
                   </div>
                 </Link>
 
@@ -1051,8 +1020,8 @@ export default function MapExperience() {
                     </svg>
                   </span>
                   <div>
-                    <p className="font-bold text-sm text-ink">რჩევები & გზამკვლევი</p>
-                    <p className="text-xs text-ink-soft">მოქმედების გეგმა დაკარგვის ან პოვნისას</p>
+                    <p className="font-bold text-sm text-ink">{t.nav.adviceFull}</p>
+                    <p className="text-xs text-ink-soft">{t.nav.adviceSub}</p>
                   </div>
                 </Link>
 
@@ -1067,8 +1036,8 @@ export default function MapExperience() {
                     </svg>
                   </span>
                   <div>
-                    <p className="font-bold text-sm text-ink">ჩემი პროფილი & განცხადებები</p>
-                    <p className="text-xs text-ink-soft">განცხადებების მართვა, ვადის განახლება</p>
+                    <p className="font-bold text-sm text-ink">{t.nav.profileFull}</p>
+                    <p className="text-xs text-ink-soft">{t.nav.profileSub}</p>
                   </div>
                 </Link>
 
@@ -1083,8 +1052,8 @@ export default function MapExperience() {
                     </svg>
                   </span>
                   <div>
-                    <p className="font-bold text-sm text-ink">საიტის წესები & უსაფრთხოება</p>
-                    <p className="text-xs text-ink-soft">განთავსების პირობები და თაღლითობის პრევენცია</p>
+                    <p className="font-bold text-sm text-ink">{t.nav.rulesFull}</p>
+                    <p className="text-xs text-ink-soft">{t.nav.rulesSub}</p>
                   </div>
                 </Link>
 
@@ -1099,8 +1068,8 @@ export default function MapExperience() {
                     </svg>
                   </span>
                   <div>
-                    <p className="font-bold text-sm text-ink">კონფიდენციალურობა</p>
-                    <p className="text-xs text-ink-soft">პერსონალურ მონაცემთა დაცვა</p>
+                    <p className="font-bold text-sm text-ink">{t.nav.privacy}</p>
+                    <p className="text-xs text-ink-soft">{t.nav.privacySub}</p>
                   </div>
                 </Link>
 
@@ -1111,7 +1080,7 @@ export default function MapExperience() {
                     className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-moss text-white font-semibold text-sm shadow-md active:scale-[0.99]"
                   >
                     <span>+</span>
-                    <span>განცხადების დამატება</span>
+                    <span>{t.nav.addListing}</span>
                   </Link>
                 </div>
               </div>
@@ -1140,7 +1109,7 @@ export default function MapExperience() {
                   />
                 </svg>
               </NavIcon>
-              ფილტრი
+              {t.nav.filter}
               {filtersRestricted ? (
                 <span className="absolute right-[22%] top-1 h-2 w-2 rounded-full bg-[#e23a3a]" />
               ) : null}
@@ -1167,14 +1136,14 @@ export default function MapExperience() {
                   />
                 </svg>
               </NavIcon>
-              ძებნა
+              {t.nav.search}
             </Link>
 
             <div className="relative flex w-[4.5rem] shrink-0 justify-center">
               <Link
                 href="/gancxadeba"
                 className="absolute -top-7 flex h-14 w-14 items-center justify-center rounded-full bg-moss text-white shadow-[0_10px_28px_rgba(31,74,58,0.4)] ring-4 ring-white"
-                aria-label="განცხადების დამატება"
+                aria-label={t.nav.addListing}
               >
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                   <path
@@ -1186,7 +1155,7 @@ export default function MapExperience() {
                 </svg>
               </Link>
               <span className="mt-8 text-[11px] font-semibold text-ink-soft">
-                დამატება
+                {t.nav.addShort}
               </span>
             </div>
 
@@ -1199,7 +1168,7 @@ export default function MapExperience() {
                 setPinnedListing(null);
               }}
               className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-moss active:scale-95 touch-manipulation cursor-pointer"
-              aria-label="რუკაზე დაბრუნება"
+              aria-label={t.common.backToMap}
             >
               <NavIcon>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -1212,7 +1181,7 @@ export default function MapExperience() {
                   <circle cx="12" cy="10" r="2.4" fill="currentColor" />
                 </svg>
               </NavIcon>
-              რუკა
+              {t.nav.map}
             </button>
 
             {user ? (
@@ -1236,7 +1205,7 @@ export default function MapExperience() {
                     </div>
                   )}
                 </NavIcon>
-                პროფილი
+                {t.nav.profile}
               </Link>
             ) : (
               <button
@@ -1254,7 +1223,7 @@ export default function MapExperience() {
                     />
                   </svg>
                 </NavIcon>
-                შესვლა
+                {t.nav.login}
               </button>
             )}
           </div>

@@ -16,15 +16,11 @@ import type { ListingTone } from "@/data/listings-types";
 import { findNearestLocalPlace } from "@/data/georgiaPlaces";
 import { useUserAuth } from "@/lib/userAuthContext";
 import { supabase } from "@/lib/supabase";
-import { TONE_LABELS } from "@/lib/markerStyles";
+import { useI18n, type Locale } from "@/lib/i18n";
 import {
   emptyListingForm,
-  FORM_STEPS,
-  marksFieldLabel,
-  placeFieldLabel,
   preparePhoto,
   TRI_STATE_OPTIONS,
-  validateStep,
   type ListingFormState,
 } from "@/lib/listingForm";
 
@@ -36,19 +32,486 @@ type PlaceSuggestion = {
   source: "local" | "osm";
 };
 
+function MapLoadingFallback() {
+  const { t } = useI18n();
+  return (
+    <div className="flex h-full items-center justify-center bg-[#d8e6df] text-sm text-moss">
+      {t.map.loadingMap}
+    </div>
+  );
+}
+
 const LocationPickerMap = dynamic(() => import("@/components/LocationPickerMap"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-full items-center justify-center bg-[#d8e6df] text-sm text-moss">
-      რუკა იტვირთება…
-    </div>
-  ),
+  loading: () => <MapLoadingFallback />,
 });
 
 const TONE_OPTIONS: ListingTone[] = ["lost", "gift", "found"];
 const ANIMAL_OPTIONS = ["ძაღლი", "კატა"] as const;
 const SEX_OPTIONS = ["მამალი", "მდედრი", "უცნობი"] as const;
 const LISTING_DRAFT_KEY = "piu_listing_draft_v1";
+
+type StepMeta = { id: number; title: string; hint: string };
+
+const COPY: Record<
+  Locale,
+  {
+    steps: readonly [StepMeta, StepMeta, StepMeta, StepMeta];
+    errOutsideGeorgia: string;
+    errImageFilesOnly: string;
+    errMaxPhotos: string;
+    errPhotoProcess: string;
+    errVideoMax: string;
+    errRequiredFields: string;
+    errAuthRequired: string;
+    errSessionExpired: string;
+    errVideoUpload: string;
+    errVideoTooLargeFallback: string;
+    errPayloadTooLarge: string;
+    errSaveFailed: string;
+    errNetwork: string;
+    valPickTone: string;
+    valPickAnimal: string;
+    valUploadPhoto: string;
+    valEnterName: string;
+    valPlaceLost: string;
+    valPlaceOther: string;
+    valPickOnMap: string;
+    valEnterLostDate: string;
+    valInvalidPhone: string;
+    doneTitle: string;
+    doneSubtitle: string;
+    addAnother: string;
+    statusHeading: string;
+    statusHint: string;
+    toneLostSub: string;
+    toneFoundSub: string;
+    toneGiftSub: string;
+    animalHeading: string;
+    animalHint: string;
+    dogSub: string;
+    catSub: string;
+    restoredNotice: string;
+    photosLabel: string;
+    photoMainHint: string;
+    uploadRangeTitle: string;
+    uploadRangeHint: string;
+    chooseBtn: string;
+    mainPhotoAria: string;
+    setMainAria: string;
+    removePhotoAria: string;
+    addPhotoShort: string;
+    processingPhoto: string;
+    videoLabel: string;
+    optionalTag: string;
+    addVideoTitle: string;
+    videoSpec: string;
+    addVideoBtn: string;
+    removeBtn: string;
+    nameRequired: string;
+    nameOptional: string;
+    namePlaceholderEmpty: string;
+    namePlaceholderExample: string;
+    breedPlaceholder: string;
+    agePlaceholder: string;
+    colorPlaceholder: string;
+    marksLost: string;
+    marksFound: string;
+    marksGift: string;
+    descriptionPlaceholder: string;
+    placeLostLabel: string;
+    placeFoundLabel: string;
+    placeGiftLabel: string;
+    placeLostPlaceholder: string;
+    placeOtherPlaceholder: string;
+    dateLostLabel: string;
+    dateFoundLabel: string;
+    dateGiftLabel: string;
+    pickExactPoint: string;
+    addressFilling: string;
+    clickMapAutoFill: string;
+    addressSearching: string;
+    pinnedOnMap: string;
+    insertIntoField: string;
+    noPinYet: string;
+    contactPerson: string;
+    contactPersonPlaceholder: string;
+    socialPlaceholder: string;
+    rewardIfAny: string;
+    rewardPlaceholder: string;
+    accountPrefix: string;
+    accountHidden: string;
+    switchAccount: string;
+    quickAuthNeeded: string;
+    publishFullBtn: string;
+    summaryEyebrow: string;
+    summaryHeading: string;
+    notSelected: string;
+    summaryName: string;
+    summaryPhotos: string;
+    summaryLocation: string;
+    pinnedShort: string;
+    tipHeading: string;
+    tipStep1: string;
+    tipStep2: string;
+    tipStep3: string;
+    tipStep4: string;
+  }
+> = {
+  ka: {
+    steps: [
+      { id: 1, title: "ტიპი", hint: "რა შემთხვევაა და რა ცხოველია" },
+      { id: 2, title: "აღწერა", hint: "ფოტო, ნიშნები და დეტალები" },
+      { id: 3, title: "ადგილი", hint: "სად დაიკარგა / მონიშნე რუკაზე" },
+      { id: 4, title: "კონტაქტი", hint: "როგორ დაგიკავშირდნენ" },
+    ],
+    errOutsideGeorgia: "მონიშნე ადგილი საქართველოს ფარგლებში",
+    errImageFilesOnly: "გთხოვთ აირჩიოთ სურათის ფაილები (JPG, PNG, WebP)",
+    errMaxPhotos: "მაქსიმუმ 4 ფოტოს ატვირთვაა შესაძლებელი",
+    errPhotoProcess: "ფოტოს დამუშავება ვერ მოხერხდა. სცადეთ სხვა ფოტო.",
+    errVideoMax: "ვიდეო მაქსიმუმ 40MB უნდა იყოს",
+    errRequiredFields: "შეავსე ყველა სავალდებულო ველი",
+    errAuthRequired:
+      "განცხადების გამოსაქვეყნებლად და სპამისგან დასაცავად საჭიროა ავტორიზაცია.",
+    errSessionExpired:
+      "სესია ვადაგასულია — გთხოვთ თავიდან გაიაროთ ავტორიზაცია.",
+    errVideoUpload:
+      "ვიდეოს ატვირთვა ვერ მოხერხდა — სცადეთ თავიდან ან მოხსენით ვიდეო.",
+    errVideoTooLargeFallback:
+      "დიდი ვიდეოს ატვირთვა დროებით მიუწვდომელია — სცადეთ 3.5MB-მდე ვიდეო.",
+    errPayloadTooLarge:
+      "ფაილების ჯამური ზომა ძალიან დიდია — სცადეთ ნაკლები ან უფრო პატარა ფოტოები.",
+    errSaveFailed: "განცხადების შენახვა ვერ მოხერხდა",
+    errNetwork: "ქსელის შეცდომა — სცადე თავიდან",
+    valPickTone: "აირჩიე სტატუსი: დაკარგული, ჩუქდება ან ნაპოვნი",
+    valPickAnimal: "აირჩიე სახეობა: ძაღლი ან კატა",
+    valUploadPhoto: "ატვირთე მინიმუმ ერთი ფოტო",
+    valEnterName: "მიუთითე ცხოველის სახელი",
+    valPlaceLost: "მიუთითე, ბოლოს სად ნახეს",
+    valPlaceOther: "მიუთითე ქალაქი ან უბანი",
+    valPickOnMap: "რუკაზე დააჭირე იმ ადგილს, სადაც მოხდა შემთხვევა",
+    valEnterLostDate: "მიუთითე დაკარგვის თარიღი",
+    valInvalidPhone: "მიუთითე სწორი ტელეფონის ნომერი",
+    doneTitle: "განცხადება რუკაზეა",
+    doneSubtitle:
+      "სხვები უკვე შეძლებენ მის ნახვას იმ ადგილას, რომელიც მონიშნე.",
+    addAnother: "კიდევ ერთის დამატება",
+    statusHeading: "განცხადების სტატუსი *",
+    statusHint: "— აირჩიეთ ერთ-ერთი",
+    toneLostSub: "ვეძებ ჩემს ცხოველს",
+    toneFoundSub: "ვიპოვე / შევიფარე",
+    toneGiftSub: "ვეძებ ახალ პატრონს",
+    animalHeading: "ცხოველის სახეობა *",
+    animalHint: "— ვის ეხება განცხადება?",
+    dogSub: "ძაღლის განცხადება",
+    catSub: "კატის განცხადება",
+    restoredNotice:
+      "თქვენი შევსებული მონაცემები შენახულია. გთხოვთ თავიდან აირჩიოთ ფოტო და გააგრძელოთ.",
+    photosLabel: "ფოტოები *",
+    photoMainHint: "დააჭირეთ ფოტოს მთავარად ასარჩევად",
+    uploadRangeTitle: "ატვირთეთ 1–4 ფოტო",
+    uploadRangeHint: "დააჭირეთ ან ჩააგდეთ ფაილი (JPG, PNG, WebP)",
+    chooseBtn: "არჩევა",
+    mainPhotoAria: "მთავარი ფოტო",
+    setMainAria: "მთავარად მონიშვნა",
+    removePhotoAria: "ფოტოს წაშლა",
+    addPhotoShort: "ფოტო",
+    processingPhoto: "ფოტო მუშავდება...",
+    videoLabel: "ვიდეო",
+    optionalTag: "(არასავალდებულო)",
+    addVideoTitle: "ვიდეოს დამატება",
+    videoSpec: "მაქს. 40MB • MP4, MOV",
+    addVideoBtn: "+ ვიდეო",
+    removeBtn: "წაშლა",
+    nameRequired: "სახელი *",
+    nameOptional: "სახელი (თუ აქვს)",
+    namePlaceholderEmpty: "ან დატოვეთ ცარიელი",
+    namePlaceholderExample: "მაგ. ლუკა",
+    breedPlaceholder: "მაგ. მეტისი",
+    agePlaceholder: "მაგ. 2 წელი",
+    colorPlaceholder: "მაგ. შავ-თეთრი",
+    marksLost: "განსაკუთრებული ნიშნები",
+    marksFound: "როგორ გამოიყურება",
+    marksGift: "აღწერა",
+    descriptionPlaceholder: "ნაწიბური, ყურის ფორმა, ქცევა, სხვა ნიშნები…",
+    placeLostLabel: "ბოლოს სად ნახეს *",
+    placeFoundLabel: "სად იპოვე *",
+    placeGiftLabel: "ქალაქი / უბანი *",
+    placeLostPlaceholder: "მაგ. ავლაბარი · მეტროსთან",
+    placeOtherPlaceholder: "ჩაწერეთ უბანი ან ქალაქი",
+    dateLostLabel: "დაკარგვის თარიღი *",
+    dateFoundLabel: "როდის იპოვე",
+    dateGiftLabel: "როდიდან ჩუქდება",
+    pickExactPoint: "მონიშნეთ ზუსტი წერტილი რუკაზე *",
+    addressFilling: "მისამართი ივსება…",
+    clickMapAutoFill: "დააჭირეთ რუკას — მისამართი ავტომატურად შეივსება",
+    addressSearching: "მისამართი იძებნება…",
+    pinnedOnMap: "მონიშნულია რუკაზე",
+    insertIntoField: "ველში ჩასმა",
+    noPinYet:
+      "ჯერ წერტილი არ არის მონიშნული — დააჭირეთ რუკას ან გამოიყენეთ „ჩემი მდებარეობა“.",
+    contactPerson: "საკონტაქტო პირი",
+    contactPersonPlaceholder: "როგორ მოგმართონ",
+    socialPlaceholder: "ლინკი ან საკონტაქტო სახელი",
+    rewardIfAny: "(თუ არის)",
+    rewardPlaceholder: "მაგ. 200 ₾",
+    accountPrefix: "ანგარიში:",
+    accountHidden: "(საჯაროდ დაფარულია)",
+    switchAccount: "შეცვლა",
+    quickAuthNeeded: "გამოქვეყნებამდე საჭიროა სწრაფი ავტორიზაცია",
+    publishFullBtn: "განცხადების გამოქვეყნება",
+    summaryEyebrow: "შეჯამება",
+    summaryHeading: "განცხადების მონაცემები",
+    notSelected: "არჩეული არ არის",
+    summaryName: "სახელი",
+    summaryPhotos: "ფოტოები",
+    summaryLocation: "ლოკაცია",
+    pinnedShort: "მონიშნულია",
+    tipHeading: "სასარგებლო რჩევა",
+    tipStep1:
+      "აირჩიეთ ზუსტი სტატუსი, რათა რუკაზე შესაბამისი ფერის ნიშნული გამოჩნდეს.",
+    tipStep2:
+      "მკაფიო ფოტო და გამორჩეული ნიშნები პოვნის შანსს მნიშვნელოვნად ზრდის.",
+    tipStep3:
+      "მონიშნეთ ზუსტი ქუჩა ან სკვერი, სადაც ცხოველი ბოლოს შენიშნეთ.",
+    tipStep4:
+      "გამოქვეყნებისთანავე შეძლებთ A4 სამძებრო პოსტერის ამობეჭდვას QR კოდით.",
+  },
+  en: {
+    steps: [
+      { id: 1, title: "Type", hint: "What happened and which pet" },
+      { id: 2, title: "Details", hint: "Photos, marks, and info" },
+      { id: 3, title: "Location", hint: "Where it happened / pin on map" },
+      { id: 4, title: "Contact", hint: "How people can reach you" },
+    ],
+    errOutsideGeorgia: "Please pick a location within Georgia",
+    errImageFilesOnly: "Please select image files (JPG, PNG, WebP)",
+    errMaxPhotos: "You can upload up to 4 photos",
+    errPhotoProcess: "Could not process the photo. Please try another one.",
+    errVideoMax: "Video must be 40MB or smaller",
+    errRequiredFields: "Please fill in all required fields",
+    errAuthRequired: "Please sign in to publish a listing and prevent spam.",
+    errSessionExpired: "Your session expired — please sign in again.",
+    errVideoUpload: "Video upload failed — try again or remove the video.",
+    errVideoTooLargeFallback:
+      "Large video upload is temporarily unavailable — try a video under 3.5MB.",
+    errPayloadTooLarge:
+      "Total file size is too large — try fewer or smaller photos.",
+    errSaveFailed: "Could not save the listing",
+    errNetwork: "Network error — please try again",
+    valPickTone: "Select a status: Lost, Adoption, or Found",
+    valPickAnimal: "Select a pet type: Dog or Cat",
+    valUploadPhoto: "Upload at least one photo",
+    valEnterName: "Enter the pet's name",
+    valPlaceLost: "Enter where the pet was last seen",
+    valPlaceOther: "Enter city or neighborhood",
+    valPickOnMap: "Click on the map to mark the location",
+    valEnterLostDate: "Select the date when the pet went missing",
+    valInvalidPhone: "Enter a valid phone number",
+    doneTitle: "Your listing is live on the map",
+    doneSubtitle:
+      "Others can now see it at the exact location you pinned.",
+    addAnother: "Add another listing",
+    statusHeading: "Listing status *",
+    statusHint: "— choose one",
+    toneLostSub: "Looking for my pet",
+    toneFoundSub: "Found / sheltered a pet",
+    toneGiftSub: "Looking for a new home",
+    animalHeading: "Pet type *",
+    animalHint: "— who is this listing for?",
+    dogSub: "Dog listing",
+    catSub: "Cat listing",
+    restoredNotice:
+      "Your draft has been restored. Please re-select your photos and continue.",
+    photosLabel: "Photos *",
+    photoMainHint: "Click a photo to set it as main",
+    uploadRangeTitle: "Upload 1–4 photos",
+    uploadRangeHint: "Click or drop files here (JPG, PNG, WebP)",
+    chooseBtn: "Browse",
+    mainPhotoAria: "Main photo",
+    setMainAria: "Set as main photo",
+    removePhotoAria: "Remove photo",
+    addPhotoShort: "Photo",
+    processingPhoto: "Processing photo...",
+    videoLabel: "Video",
+    optionalTag: "(optional)",
+    addVideoTitle: "Add video",
+    videoSpec: "Max 40MB • MP4, MOV",
+    addVideoBtn: "+ Video",
+    removeBtn: "Remove",
+    nameRequired: "Name *",
+    nameOptional: "Name (if known)",
+    namePlaceholderEmpty: "Or leave blank",
+    namePlaceholderExample: "e.g. Luka",
+    breedPlaceholder: "e.g. Mixed breed",
+    agePlaceholder: "e.g. 2 years",
+    colorPlaceholder: "e.g. Black & white",
+    marksLost: "Distinctive marks",
+    marksFound: "Appearance & condition",
+    marksGift: "Description",
+    descriptionPlaceholder: "Scars, ear shape, behavior, other details…",
+    placeLostLabel: "Last seen at *",
+    placeFoundLabel: "Found at *",
+    placeGiftLabel: "City / Neighborhood *",
+    placeLostPlaceholder: "e.g. Avlabari · near metro",
+    placeOtherPlaceholder: "Type a city or district",
+    dateLostLabel: "Date lost *",
+    dateFoundLabel: "Date found",
+    dateGiftLabel: "Available since",
+    pickExactPoint: "Pin exact location on the map *",
+    addressFilling: "Filling address…",
+    clickMapAutoFill: "Click on the map — address fills automatically",
+    addressSearching: "Looking up address…",
+    pinnedOnMap: "Pinned on map",
+    insertIntoField: "Use address",
+    noPinYet:
+      "No pin placed yet — click on the map or use \"My location\".",
+    contactPerson: "Contact name",
+    contactPersonPlaceholder: "Your name",
+    socialPlaceholder: "Link or handle",
+    rewardIfAny: "(optional)",
+    rewardPlaceholder: "e.g. 200 ₾",
+    accountPrefix: "Account:",
+    accountHidden: "(kept private)",
+    switchAccount: "Switch",
+    quickAuthNeeded: "Quick sign-in is required before publishing",
+    publishFullBtn: "Publish listing",
+    summaryEyebrow: "Summary",
+    summaryHeading: "Listing overview",
+    notSelected: "Not selected",
+    summaryName: "Name",
+    summaryPhotos: "Photos",
+    summaryLocation: "Location",
+    pinnedShort: "Pinned",
+    tipHeading: "Helpful tip",
+    tipStep1:
+      "Pick the exact status so the right color marker appears on the map.",
+    tipStep2:
+      "Clear photos and distinctive marks significantly improve search chances.",
+    tipStep3:
+      "Pin the exact street or park where the pet was last seen.",
+    tipStep4:
+      "Right after publishing, you can print an A4 search poster with a QR code.",
+  },
+  ru: {
+    steps: [
+      { id: 1, title: "Тип", hint: "Что произошло и какой питомец" },
+      { id: 2, title: "Детали", hint: "Фото, приметы и описание" },
+      { id: 3, title: "Место", hint: "Где это случилось / точка на карте" },
+      { id: 4, title: "Контакт", hint: "Как с вами связаться" },
+    ],
+    errOutsideGeorgia: "Отметьте точку на территории Грузии",
+    errImageFilesOnly: "Пожалуйста, выберите изображения (JPG, PNG, WebP)",
+    errMaxPhotos: "Можно загрузить максимум 4 фото",
+    errPhotoProcess: "Не удалось обработать фото. Попробуйте другое.",
+    errVideoMax: "Размер видео не должен превышать 40 МБ",
+    errRequiredFields: "Заполните все обязательные поля",
+    errAuthRequired:
+      "Для публикации объявления и защиты от спама нужна авторизация.",
+    errSessionExpired: "Сессия истекла — пожалуйста, войдите снова.",
+    errVideoUpload:
+      "Не удалось загрузить видео — попробуйте ещё раз или уберите его.",
+    errVideoTooLargeFallback:
+      "Загрузка больших видео временно недоступна — попробуйте видео до 3.5 МБ.",
+    errPayloadTooLarge:
+      "Общий размер файлов слишком велик — выберите меньше фото или меньшего размера.",
+    errSaveFailed: "Не удалось сохранить объявление",
+    errNetwork: "Ошибка сети — попробуйте ещё раз",
+    valPickTone: "Выберите статус: Пропал, В добрые руки или Найден",
+    valPickAnimal: "Выберите питомца: Собака или Кошка",
+    valUploadPhoto: "Загрузите хотя бы одно фото",
+    valEnterName: "Укажите кличку питомца",
+    valPlaceLost: "Укажите, где питомца видели в последний раз",
+    valPlaceOther: "Укажите город или район",
+    valPickOnMap: "Нажмите на карту, чтобы отметить место",
+    valEnterLostDate: "Укажите дату пропажи",
+    valInvalidPhone: "Укажите корректный номер телефона",
+    doneTitle: "Объявление уже на карте",
+    doneSubtitle:
+      "Другие пользователи уже видят его в отмеченной вами точке.",
+    addAnother: "Добавить ещё одно",
+    statusHeading: "Статус объявления *",
+    statusHint: "— выберите один",
+    toneLostSub: "Ищу своего питомца",
+    toneFoundSub: "Нашёл / приютил",
+    toneGiftSub: "Ищу нового хозяина",
+    animalHeading: "Вид питомца *",
+    animalHint: "— о ком объявление?",
+    dogSub: "Объявление о собаке",
+    catSub: "Объявление о кошке",
+    restoredNotice:
+      "Черновик восстановлен. Пожалуйста, заново выберите фото и продолжите.",
+    photosLabel: "Фотографии *",
+    photoMainHint: "Нажмите на фото, чтобы сделать его главным",
+    uploadRangeTitle: "Загрузите 1–4 фото",
+    uploadRangeHint: "Нажмите или перетащите файлы (JPG, PNG, WebP)",
+    chooseBtn: "Выбрать",
+    mainPhotoAria: "Главное фото",
+    setMainAria: "Сделать главным",
+    removePhotoAria: "Удалить фото",
+    addPhotoShort: "Фото",
+    processingPhoto: "Обработка фото...",
+    videoLabel: "Видео",
+    optionalTag: "(необязательно)",
+    addVideoTitle: "Добавить видео",
+    videoSpec: "Макс. 40 МБ • MP4, MOV",
+    addVideoBtn: "+ Видео",
+    removeBtn: "Удалить",
+    nameRequired: "Кличка *",
+    nameOptional: "Кличка (если известна)",
+    namePlaceholderEmpty: "Или оставьте пустым",
+    namePlaceholderExample: "напр. Лука",
+    breedPlaceholder: "напр. Метис",
+    agePlaceholder: "напр. 2 года",
+    colorPlaceholder: "напр. Чёрно-белый",
+    marksLost: "Особые приметы",
+    marksFound: "Как выглядит",
+    marksGift: "Описание",
+    descriptionPlaceholder: "Шрамы, форма ушей, поведение, другие приметы…",
+    placeLostLabel: "Где видели в последний раз *",
+    placeFoundLabel: "Где нашли *",
+    placeGiftLabel: "Город / Район *",
+    placeLostPlaceholder: "напр. Авлабари · у метро",
+    placeOtherPlaceholder: "Введите город или район",
+    dateLostLabel: "Дата пропажи *",
+    dateFoundLabel: "Когда нашли",
+    dateGiftLabel: "С какого числа отдаётся",
+    pickExactPoint: "Отметьте точную точку на карте *",
+    addressFilling: "Определение адреса…",
+    clickMapAutoFill: "Нажмите на карту — адрес заполнится автоматически",
+    addressSearching: "Поиск адреса…",
+    pinnedOnMap: "Отмечено на карте",
+    insertIntoField: "Вставить в поле",
+    noPinYet:
+      "Точка ещё не отмечена — нажмите на карту или используйте «Моё местоположение».",
+    contactPerson: "Контактное лицо",
+    contactPersonPlaceholder: "Как к вам обращаться",
+    socialPlaceholder: "Ссылка или никнейм",
+    rewardIfAny: "(если есть)",
+    rewardPlaceholder: "напр. 200 ₾",
+    accountPrefix: "Аккаунт:",
+    accountHidden: "(скрыт от других)",
+    switchAccount: "Сменить",
+    quickAuthNeeded: "Перед публикацией нужна быстрая авторизация",
+    publishFullBtn: "Опубликовать объявление",
+    summaryEyebrow: "Итог",
+    summaryHeading: "Данные объявления",
+    notSelected: "Не выбрано",
+    summaryName: "Кличка",
+    summaryPhotos: "Фото",
+    summaryLocation: "Локация",
+    pinnedShort: "Отмечено",
+    tipHeading: "Полезный совет",
+    tipStep1:
+      "Выберите точный статус, чтобы на карте появился маркер нужного цвета.",
+    tipStep2:
+      "Чёткое фото и особые приметы значительно повышают шансы найти питомца.",
+    tipStep3:
+      "Отметьте точную улицу или сквер, где питомца видели в последний раз.",
+    tipStep4:
+      "Сразу после публикации можно распечатать постер A4 с QR-кодом.",
+  },
+};
 
 type SerializableListingFields = Omit<
   ListingFormState,
@@ -94,14 +557,46 @@ function clearListingDraft(): void {
   }
 }
 
-function eventDateLabel(tone: ListingTone | null): string {
-  if (tone === "lost") return "დაკარგვის თარიღი *";
-  if (tone === "found") return "როდის იპოვე";
-  return "როდიდან ჩუქდება";
+function validateStepLocalized(
+  step: number,
+  form: ListingFormState,
+  copy: (typeof COPY)[Locale],
+): string | null {
+  if (step === 1) {
+    if (!form.tone) return copy.valPickTone;
+    if (!form.animal) return copy.valPickAnimal;
+    return null;
+  }
+
+  if (step === 2) {
+    if (form.photos.length === 0) return copy.valUploadPhoto;
+    if (form.tone === "gift" && !form.name.trim()) return copy.valEnterName;
+    if (form.video && form.video.size > 40_000_000) return copy.errVideoMax;
+    return null;
+  }
+
+  if (step === 3) {
+    if (!form.place.trim()) {
+      return form.tone === "lost" ? copy.valPlaceLost : copy.valPlaceOther;
+    }
+    if (form.lat == null || form.lng == null) return copy.valPickOnMap;
+    if (form.tone === "lost" && !form.eventDate) return copy.valEnterLostDate;
+    return null;
+  }
+
+  if (step === 4) {
+    const digits = form.contactPhone.replace(/\D/g, "");
+    if (digits.length < 9) return copy.valInvalidPhone;
+    return null;
+  }
+
+  return null;
 }
 
 export default function CreateListingForm() {
   const router = useRouter();
+  const { locale, t, toneLabel, animalLabel, sexLabel, triStateLabel } = useI18n();
+  const copy = COPY[locale];
   const { user, openAuthModal, logout } = useUserAuth();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<ListingFormState>(() => emptyListingForm());
@@ -304,7 +799,7 @@ export default function CreateListingForm() {
 
   function handleMapPick(lat: number, lng: number) {
     if (lat < 40.6 || lat > 43.9 || lng < 39.2 || lng > 47.2) {
-      setError("მონიშნე ადგილი საქართველოს ფარგლებში");
+      setError(copy.errOutsideGeorgia);
       return;
     }
 
@@ -380,12 +875,12 @@ export default function CreateListingForm() {
       (f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|avif)$/i.test(f.name)
     );
     if (imageFiles.length === 0) {
-      setError("გთხოვთ აირჩიოთ სურათის ფაილები (JPG, PNG, WebP)");
+      setError(copy.errImageFilesOnly);
       return;
     }
     const remainingSlots = Math.max(0, 4 - form.photos.length);
     if (remainingSlots <= 0) {
-      setError("მაქსიმუმ 4 ფოტოს ატვირთვაა შესაძლებელი");
+      setError(copy.errMaxPhotos);
       return;
     }
     const toProcess = imageFiles.slice(0, remainingSlots);
@@ -403,7 +898,7 @@ export default function CreateListingForm() {
       });
     } catch (err) {
       console.error("Photo processing error:", err);
-      setError("ფოტოს დამუშავება ვერ მოხერხდა. სცადეთ სხვა ფოტო.");
+      setError(copy.errPhotoProcess);
     } finally {
       setIsProcessingPhotos(false);
     }
@@ -431,7 +926,7 @@ export default function CreateListingForm() {
   function onVideoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
     if (file && file.size > 40_000_000) {
-      setError("ვიდეო მაქსიმუმ 40MB უნდა იყოს");
+      setError(copy.errVideoMax);
       e.target.value = "";
       return;
     }
@@ -482,7 +977,7 @@ export default function CreateListingForm() {
       setForm((prev) => (prev.place.trim() ? prev : { ...prev, place: resolved }));
     }
 
-    const message = validateStep(step, formToValidate);
+    const message = validateStepLocalized(step, formToValidate, copy);
     if (message) {
       setError(message);
       if (step !== 3) scrollToFormTop();
@@ -505,18 +1000,18 @@ export default function CreateListingForm() {
       await goNext();
       return;
     }
-    const message = validateStep(4, form);
+    const message = validateStepLocalized(4, form, copy);
     if (message) {
       setError(message);
       return;
     }
     if (!form.tone || !form.animal || form.lat == null || form.lng == null) {
-      setError("შეავსე ყველა სავალდებულო ველი");
+      setError(copy.errRequiredFields);
       return;
     }
 
     if (!user) {
-      setError("განცხადების გამოსაქვეყნებლად და სპამისგან დასაცავად საჭიროა ავტორიზაცია.");
+      setError(copy.errAuthRequired);
       openAuthModal();
       return;
     }
@@ -530,7 +1025,7 @@ export default function CreateListingForm() {
       } = await supabase.auth.getSession();
       const accessToken = session?.access_token;
       if (!accessToken) {
-        setError("სესია ვადაგასულია — გთხოვთ თავიდან გაიაროთ ავტორიზაცია.");
+        setError(copy.errSessionExpired);
         return;
       }
 
@@ -581,14 +1076,14 @@ export default function CreateListingForm() {
             .from("pet-media")
             .uploadToSignedUrl(uploadMeta.path, uploadMeta.token, form.video);
           if (uploadErr) {
-            setError("ვიდეოს ატვირთვა ვერ მოხერხდა — სცადეთ თავიდან ან მოხსენით ვიდეო.");
+            setError(copy.errVideoUpload);
             return;
           }
           body.set("videoUrl", uploadMeta.publicUrl);
         } else if (form.video.size <= 3_500_000) {
           body.set("video", form.video);
         } else {
-          setError("დიდი ვიდეოს ატვირთვა დროებით მიუწვდომელია — სცადეთ 3.5MB-მდე ვიდეო.");
+          setError(copy.errVideoTooLargeFallback);
           return;
         }
       }
@@ -613,13 +1108,13 @@ export default function CreateListingForm() {
         };
       } catch {
         if (res.status === 413) {
-          setError("ფაილების ჯამური ზომა ძალიან დიდია — სცადეთ ნაკლები ან უფრო პატარა ფოტოები.");
+          setError(copy.errPayloadTooLarge);
           return;
         }
       }
 
       if (!res.ok || !data.listing) {
-        setError(data.error ?? "განცხადების შენახვა ვერ მოხერხდა");
+        setError(data.error ?? copy.errSaveFailed);
         return;
       }
 
@@ -627,7 +1122,7 @@ export default function CreateListingForm() {
       setRestoredNotice(false);
       setDoneId(data.listing.id);
     } catch {
-      setError("ქსელის შეცდომა — სცადე თავიდან");
+      setError(copy.errNetwork);
     } finally {
       setSubmitting(false);
     }
@@ -637,13 +1132,13 @@ export default function CreateListingForm() {
     return (
       <div className="animate-rise mx-auto max-w-xl rounded-2xl border border-moss/10 bg-white/90 p-8 text-center shadow-[0_16px_48px_rgba(20,32,28,0.1)]">
         <p className="text-sm font-semibold uppercase tracking-wide text-lake">
-          მზადაა
+          {t.common.done}
         </p>
         <h2 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-semibold text-ink">
-          განცხადება რუკაზეა
+          {copy.doneTitle}
         </h2>
         <p className="mt-3 text-ink-soft">
-          სხვები უკვე შეძლებენ მის ნახვას იმ ადგილას, რომელიც მონიშნე.
+          {copy.doneSubtitle}
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
           <button
@@ -653,7 +1148,7 @@ export default function CreateListingForm() {
             }
             className="inline-flex h-12 items-center justify-center rounded-md bg-moss px-6 font-semibold text-white transition hover:bg-leaf"
           >
-            რუკაზე ნახვა
+            {t.detail.openOnMap}
           </button>
           <button
             type="button"
@@ -668,7 +1163,7 @@ export default function CreateListingForm() {
             }}
             className="inline-flex h-12 items-center justify-center rounded-md border border-moss/20 bg-white px-6 font-semibold text-ink transition hover:bg-paper"
           >
-            კიდევ ერთის დამატება
+            {copy.addAnother}
           </button>
         </div>
       </div>
@@ -687,7 +1182,7 @@ export default function CreateListingForm() {
         <div className="min-w-0">
           {/* Compact Stepper Progress Bar */}
           <div className="mb-3 grid grid-cols-4 gap-2">
-            {FORM_STEPS.map((item) => {
+            {copy.steps.map((item) => {
               const active = item.id === step;
               const done = item.id < step;
               return (
@@ -729,7 +1224,7 @@ export default function CreateListingForm() {
           <div className="rounded-2xl border border-[var(--mist)]/90 bg-white p-4 sm:p-5 shadow-[0_6px_28px_rgba(20,32,28,0.05)]">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--mist)]/70 pb-3 mb-4">
               <h2 className="text-base sm:text-lg font-bold text-[var(--ink)] font-[family-name:var(--font-display)] truncate">
-                {FORM_STEPS[step - 1]?.title}: {FORM_STEPS[step - 1]?.hint}
+                {copy.steps[step - 1]?.title}: {copy.steps[step - 1]?.hint}
               </h2>
               <span className="shrink-0 rounded-full bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--moss)] tabular-nums">
                 {step} / 4
@@ -748,15 +1243,15 @@ export default function CreateListingForm() {
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--moss)]/15 text-[var(--moss)] text-[11px] font-bold">
                         1
                       </span>
-                      <span>განცხადების სტატუსი *</span>
+                      <span>{copy.statusHeading}</span>
                       <span className="hidden sm:inline font-normal text-xs text-[var(--ink-soft)]">
-                        — აირჩიეთ ერთ-ერთი
+                        {copy.statusHint}
                       </span>
                     </h3>
                     {form.tone && (
                       <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full flex items-center gap-1">
                         <span>✓</span>
-                        <span>{TONE_LABELS[form.tone]}</span>
+                        <span>{toneLabel(form.tone)}</span>
                       </span>
                     )}
                   </div>
@@ -769,19 +1264,19 @@ export default function CreateListingForm() {
 
                       const meta = isLost
                         ? {
-                            title: "დაკარგული",
-                            subtitle: "ვეძებ ჩემს ცხოველს",
+                            title: toneLabel("lost"),
+                            subtitle: copy.toneLostSub,
                             dot: "bg-red-500",
                           }
                         : isFound
                         ? {
-                            title: "ნაპოვნი",
-                            subtitle: "ვიპოვე / შევიფარე",
+                            title: toneLabel("found"),
+                            subtitle: copy.toneFoundSub,
                             dot: "bg-emerald-500",
                           }
                         : {
-                            title: "ჩუქდება",
-                            subtitle: "ვეძებ ახალ პატრონს",
+                            title: toneLabel("gift"),
+                            subtitle: copy.toneGiftSub,
                             dot: "bg-amber-500",
                           };
 
@@ -853,15 +1348,15 @@ export default function CreateListingForm() {
                       >
                         2
                       </span>
-                      <span>ცხოველის სახეობა *</span>
+                      <span>{copy.animalHeading}</span>
                       <span className="hidden sm:inline font-normal text-xs text-[var(--ink-soft)]">
-                        — ვის ეხება განცხადება?
+                        {copy.animalHint}
                       </span>
                     </h3>
                     {form.animal && (
                       <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full flex items-center gap-1">
                         <span>✓</span>
-                        <span>{form.animal}</span>
+                        <span>{animalLabel(form.animal)}</span>
                       </span>
                     )}
                   </div>
@@ -927,10 +1422,10 @@ export default function CreateListingForm() {
                             </div>
                             <div>
                               <span className="font-bold text-sm text-[var(--ink)] block">
-                                {animal}
+                                {animalLabel(animal)}
                               </span>
                               <span className="text-[11px] text-[var(--ink-soft)] font-normal">
-                                {isDog ? "ძაღლის განცხადება" : "კატის განცხადება"}
+                                {isDog ? copy.dogSub : copy.catSub}
                               </span>
                             </div>
                           </div>
@@ -956,9 +1451,7 @@ export default function CreateListingForm() {
                 {restoredNotice && form.photos.length === 0 ? (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center gap-2">
                     <span className="shrink-0 font-bold text-emerald-700">✓</span>
-                    <span>
-                      თქვენი შევსებული მონაცემები შენახულია. გთხოვთ თავიდან აირჩიოთ ფოტო და გააგრძელოთ.
-                    </span>
+                    <span>{copy.restoredNotice}</span>
                   </div>
                 ) : null}
 
@@ -989,14 +1482,14 @@ export default function CreateListingForm() {
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-bold text-[var(--ink)] flex items-center gap-1.5">
-                        <span>ფოტოები *</span>
+                        <span>{copy.photosLabel}</span>
                         <span className="font-normal text-[var(--ink-soft)]">
                           ({form.photos.length}/4)
                         </span>
                       </label>
                       {form.photos.length > 0 && (
                         <span className="text-[11px] text-[var(--moss)] font-medium">
-                          დააჭირეთ ფოტოს მთავარად ასარჩევად
+                          {copy.photoMainHint}
                         </span>
                       )}
                     </div>
@@ -1033,14 +1526,14 @@ export default function CreateListingForm() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-xs sm:text-sm font-bold text-[var(--ink)]">
-                            ატვირთეთ 1–4 ფოტო
+                            {copy.uploadRangeTitle}
                           </p>
                           <p className="text-[11px] text-[var(--ink-soft)] truncate">
-                            დააჭირეთ ან ჩააგდეთ ფაილი (JPG, PNG, WebP)
+                            {copy.uploadRangeHint}
                           </p>
                         </div>
                         <span className="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-[var(--mist)] text-xs font-semibold text-[var(--ink)] shadow-2xs group-hover:border-[var(--moss)]/40">
-                          არჩევა
+                          {copy.chooseBtn}
                         </span>
                       </div>
                     ) : (
@@ -1058,7 +1551,7 @@ export default function CreateListingForm() {
                                     : "border-[var(--mist)] hover:border-[var(--moss)]/40 opacity-85 hover:opacity-100"
                                 }`}
                                 aria-pressed={isMain}
-                                aria-label={isMain ? "მთავარი ფოტო" : "მთავარად მონიშვნა"}
+                                aria-label={isMain ? copy.mainPhotoAria : copy.setMainAria}
                               >
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img
@@ -1070,7 +1563,7 @@ export default function CreateListingForm() {
 
                               {isMain && (
                                 <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-[var(--moss)] px-1.5 py-0.5 text-[9px] font-bold text-white shadow-2xs">
-                                  მთავარი
+                                  {t.create.mainPhoto}
                                 </span>
                               )}
 
@@ -1078,8 +1571,8 @@ export default function CreateListingForm() {
                                 type="button"
                                 onClick={() => removePhoto(i)}
                                 className="absolute -top-1.5 -right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-stone-900 hover:bg-red-600 text-white shadow-sm transition active:scale-90 touch-manipulation cursor-pointer"
-                                aria-label="ფოტოს წაშლა"
-                                title="ფოტოს წაშლა"
+                                aria-label={copy.removePhotoAria}
+                                title={copy.removePhotoAria}
                               >
                                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
@@ -1098,7 +1591,7 @@ export default function CreateListingForm() {
                             >
                               <span className="text-lg font-bold leading-none">+</span>
                               <span className="text-[10px] font-semibold mt-0.5">
-                                ფოტო
+                                {copy.addPhotoShort}
                               </span>
                             </button>
                           </li>
@@ -1112,7 +1605,7 @@ export default function CreateListingForm() {
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                         </svg>
-                        <span>ფოტო მუშავდება...</span>
+                        <span>{copy.processingPhoto}</span>
                       </div>
                     )}
                   </div>
@@ -1120,7 +1613,10 @@ export default function CreateListingForm() {
                   {/* Video Upload */}
                   <div>
                     <label className="text-xs font-bold text-[var(--ink)] block mb-1.5">
-                      ვიდეო <span className="font-normal text-[var(--ink-soft)]">(არასავალდებულო)</span>
+                      {copy.videoLabel}{" "}
+                      <span className="font-normal text-[var(--ink-soft)]">
+                        {copy.optionalTag}
+                      </span>
                     </label>
 
                     {!form.video ? (
@@ -1136,15 +1632,15 @@ export default function CreateListingForm() {
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-bold text-[var(--ink)] truncate">
-                              ვიდეოს დამატება
+                              {copy.addVideoTitle}
                             </p>
                             <p className="text-[11px] text-[var(--ink-soft)] truncate">
-                              მაქს. 40MB • MP4, MOV
+                              {copy.videoSpec}
                             </p>
                           </div>
                         </div>
                         <span className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-[var(--mist)] text-xs font-semibold text-[var(--ink)] shadow-2xs">
-                          + ვიდეო
+                          {copy.addVideoBtn}
                         </span>
                       </div>
                     ) : (
@@ -1162,7 +1658,7 @@ export default function CreateListingForm() {
                           onClick={() => patch({ video: null })}
                           className="shrink-0 h-8 px-2.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
                         >
-                          წაშლა
+                          {copy.removeBtn}
                         </button>
                       </div>
                     )}
@@ -1173,7 +1669,7 @@ export default function CreateListingForm() {
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="name">
-                      {form.tone === "gift" ? "სახელი *" : "სახელი (თუ აქვს)"}
+                      {form.tone === "gift" ? copy.nameRequired : copy.nameOptional}
                     </label>
                     <input
                       id="name"
@@ -1181,33 +1677,33 @@ export default function CreateListingForm() {
                       onChange={(e) => patch({ name: e.target.value })}
                       placeholder={
                         form.tone === "found" || form.tone === "lost"
-                          ? "ან დატოვეთ ცარიელი"
-                          : "მაგ. ლუკა"
+                          ? copy.namePlaceholderEmpty
+                          : copy.namePlaceholderExample
                       }
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="breed">
-                      ჯიში
+                      {t.create.breedLabel}
                     </label>
                     <input
                       id="breed"
                       value={form.breed}
                       onChange={(e) => patch({ breed: e.target.value })}
-                      placeholder="მაგ. მეტისი"
+                      placeholder={copy.breedPlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="age">
-                      ასაკი
+                      {t.create.ageLabel}
                     </label>
                     <input
                       id="age"
                       value={form.age}
                       onChange={(e) => patch({ age: e.target.value })}
-                      placeholder="მაგ. 2 წელი"
+                      placeholder={copy.agePlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
@@ -1217,7 +1713,7 @@ export default function CreateListingForm() {
                 <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="sex">
-                      სქესი
+                      {t.create.sexLabel}
                     </label>
                     <select
                       id="sex"
@@ -1227,29 +1723,29 @@ export default function CreateListingForm() {
                       }
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     >
-                      <option value="">უცნობი</option>
+                      <option value="">{t.common.unknown}</option>
                       {SEX_OPTIONS.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {sexLabel(s)}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="color">
-                      ფერი
+                      {t.detail.color}
                     </label>
                     <input
                       id="color"
                       value={form.color}
                       onChange={(e) => patch({ color: e.target.value })}
-                      placeholder="მაგ. შავ-თეთრი"
+                      placeholder={copy.colorPlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="hasCollar">
-                      ყელსაბამი
+                      {t.create.collarLabel}
                     </label>
                     <select
                       id="hasCollar"
@@ -1261,17 +1757,17 @@ export default function CreateListingForm() {
                       }
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     >
-                      <option value="">უცნობი</option>
+                      <option value="">{t.common.unknown}</option>
                       {TRI_STATE_OPTIONS.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {triStateLabel(s)}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-[var(--ink)] block" htmlFor="hasChip">
-                      ჩიპი
+                      {t.create.chipLabel}
                     </label>
                     <select
                       id="hasChip"
@@ -1283,10 +1779,10 @@ export default function CreateListingForm() {
                       }
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     >
-                      <option value="">უცნობი</option>
+                      <option value="">{t.common.unknown}</option>
                       {TRI_STATE_OPTIONS.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {triStateLabel(s)}
                         </option>
                       ))}
                     </select>
@@ -1299,14 +1795,18 @@ export default function CreateListingForm() {
                     className="text-xs font-semibold text-[var(--ink)] block"
                     htmlFor="description"
                   >
-                    {marksFieldLabel(form.tone)}
+                    {form.tone === "lost"
+                      ? copy.marksLost
+                      : form.tone === "found"
+                      ? copy.marksFound
+                      : copy.marksGift}
                   </label>
                   <textarea
                     id="description"
                     value={form.description}
                     onChange={(e) => patch({ description: e.target.value })}
                     rows={2}
-                    placeholder="ნაწიბური, ყურის ფორმა, ქცევა, სხვა ნიშნები…"
+                    placeholder={copy.descriptionPlaceholder}
                     className="mt-1 w-full resize-y rounded-xl border border-[var(--mist)] bg-white p-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                   />
                 </div>
@@ -1318,7 +1818,11 @@ export default function CreateListingForm() {
                 <div className="grid gap-3 sm:grid-cols-[1fr_190px]">
                   <div className="relative">
                     <label className="text-xs font-semibold text-ink block" htmlFor="place">
-                      {placeFieldLabel(form.tone)}
+                      {form.tone === "lost"
+                        ? copy.placeLostLabel
+                        : form.tone === "found"
+                        ? copy.placeFoundLabel
+                        : copy.placeGiftLabel}
                     </label>
                     <div className="relative mt-1">
                       <input
@@ -1347,8 +1851,8 @@ export default function CreateListingForm() {
                         autoComplete="off"
                         placeholder={
                           form.tone === "lost"
-                            ? "მაგ. ავლაბარი · მეტროსთან"
-                            : "ჩაწერეთ უბანი ან ქალაქი"
+                            ? copy.placeLostPlaceholder
+                            : copy.placeOtherPlaceholder
                         }
                         className="w-full h-10 rounded-xl border border-[var(--mist)] bg-white pl-3 pr-9 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                       />
@@ -1385,7 +1889,11 @@ export default function CreateListingForm() {
                       className="text-xs font-semibold text-[var(--ink)] block"
                       htmlFor="eventDate"
                     >
-                      {eventDateLabel(form.tone)}
+                      {form.tone === "lost"
+                        ? copy.dateLostLabel
+                        : form.tone === "found"
+                        ? copy.dateFoundLabel
+                        : copy.dateGiftLabel}
                     </label>
                     <input
                       id="eventDate"
@@ -1400,12 +1908,12 @@ export default function CreateListingForm() {
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="text-xs font-semibold text-ink">
-                      მონიშნეთ ზუსტი წერტილი რუკაზე *
+                      {copy.pickExactPoint}
                     </p>
                     <p className="text-[11px] text-ink-soft hidden sm:block">
                       {reverseSearching
-                        ? "მისამართი ივსება…"
-                        : "დააჭირეთ რუკას — მისამართი ავტომატურად შეივსება"}
+                        ? copy.addressFilling
+                        : copy.clickMapAutoFill}
                     </p>
                   </div>
                   <div className="mt-1.5 h-60 sm:h-68 overflow-hidden rounded-xl border border-moss/15">
@@ -1422,13 +1930,13 @@ export default function CreateListingForm() {
                         {reverseSearching ? (
                           <>
                             <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
-                            <span className="font-medium">მისამართი იძებნება…</span>
+                            <span className="font-medium">{copy.addressSearching}</span>
                           </>
                         ) : (
                           <>
                             <span className="shrink-0 font-bold text-emerald-700">✓</span>
                             <span className="truncate font-semibold">
-                              {mapResolvedPlace || form.place.trim() || "მონიშნულია რუკაზე"}
+                              {mapResolvedPlace || form.place.trim() || copy.pinnedOnMap}
                             </span>
                           </>
                         )}
@@ -1442,7 +1950,7 @@ export default function CreateListingForm() {
                             onClick={applyResolvedMapPlace}
                             className="rounded-lg bg-white px-2 py-0.5 text-[11px] font-semibold text-[var(--moss)] border border-emerald-200 hover:bg-emerald-50 transition cursor-pointer"
                           >
-                            ველში ჩასმა
+                            {copy.insertIntoField}
                           </button>
                         ) : null}
                         <span className="text-[11px] tabular-nums text-emerald-800/75">
@@ -1452,7 +1960,7 @@ export default function CreateListingForm() {
                     </div>
                   ) : (
                     <p className="mt-1.5 text-[11px] text-ink-soft">
-                      ჯერ წერტილი არ არის მონიშნული — დააჭირეთ რუკას ან გამოიყენეთ „ჩემი მდებარეობა“.
+                      {copy.noPinYet}
                     </p>
                   )}
                 </div>
@@ -1467,7 +1975,7 @@ export default function CreateListingForm() {
                       className="text-xs font-semibold text-[var(--ink)] block"
                       htmlFor="contactPhone"
                     >
-                      ტელეფონი *
+                      {t.create.phoneLabel}
                     </label>
                     <input
                       id="contactPhone"
@@ -1475,7 +1983,7 @@ export default function CreateListingForm() {
                       inputMode="tel"
                       value={form.contactPhone}
                       onChange={(e) => patch({ contactPhone: e.target.value })}
-                      placeholder="5XX XX XX XX"
+                      placeholder={t.create.phonePlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
@@ -1484,13 +1992,13 @@ export default function CreateListingForm() {
                       className="text-xs font-semibold text-[var(--ink)] block"
                       htmlFor="contactName"
                     >
-                      საკონტაქტო პირი
+                      {copy.contactPerson}
                     </label>
                     <input
                       id="contactName"
                       value={form.contactName}
                       onChange={(e) => patch({ contactName: e.target.value })}
-                      placeholder="როგორ მოგმართონ"
+                      placeholder={copy.contactPersonPlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
@@ -1508,7 +2016,7 @@ export default function CreateListingForm() {
                       id="contactSocial"
                       value={form.contactSocial}
                       onChange={(e) => patch({ contactSocial: e.target.value })}
-                      placeholder="ლინკი ან საკონტაქტო სახელი"
+                      placeholder={copy.socialPlaceholder}
                       className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
@@ -1519,16 +2027,16 @@ export default function CreateListingForm() {
                         className="text-xs font-semibold text-[var(--ink)] block"
                         htmlFor="reward"
                       >
-                        ჯილდო{" "}
+                        {t.detail.reward}{" "}
                         <span className="font-normal text-[var(--ink-soft)]">
-                          (თუ არის)
+                          {copy.rewardIfAny}
                         </span>
                       </label>
                       <input
                         id="reward"
                         value={form.reward}
                         onChange={(e) => patch({ reward: e.target.value })}
-                        placeholder="მაგ. 200 ₾"
+                        placeholder={copy.rewardPlaceholder}
                         className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                       />
                     </div>
@@ -1542,7 +2050,7 @@ export default function CreateListingForm() {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
                       <span className="truncate">
-                        ანგარიში: <strong>{user.email}</strong> (საჯაროდ დაფარულია)
+                        {copy.accountPrefix} <strong>{user.email}</strong> {copy.accountHidden}
                       </span>
                     </div>
                     <button
@@ -1550,7 +2058,7 @@ export default function CreateListingForm() {
                       onClick={logout}
                       className="shrink-0 text-xs text-emerald-800 hover:text-emerald-950 underline font-medium transition cursor-pointer"
                     >
-                      შეცვლა
+                      {copy.switchAccount}
                     </button>
                   </div>
                 ) : (
@@ -1559,14 +2067,14 @@ export default function CreateListingForm() {
                       <svg className="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                       </svg>
-                      <span>გამოქვეყნებამდე საჭიროა სწრაფი ავტორიზაცია</span>
+                      <span>{copy.quickAuthNeeded}</span>
                     </div>
                     <button
                       type="button"
                       onClick={openAuthModal}
                       className="shrink-0 rounded-lg bg-[var(--moss)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--leaf)] transition cursor-pointer"
                     >
-                      შესვლა
+                      {t.nav.login}
                     </button>
                   </div>
                 )}
@@ -1593,7 +2101,7 @@ export default function CreateListingForm() {
                   className="inline-flex items-center gap-1.5 h-10 rounded-xl border border-[var(--mist)] bg-white px-4 text-xs sm:text-sm font-semibold text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--paper)] transition active:scale-[0.98] touch-manipulation cursor-pointer"
                 >
                   <span>←</span>
-                  <span>უკან</span>
+                  <span>{t.common.back}</span>
                 </button>
               ) : (
                 <Link
@@ -1601,7 +2109,7 @@ export default function CreateListingForm() {
                   className="inline-flex items-center gap-1.5 h-10 rounded-xl border border-transparent px-2.5 text-xs sm:text-sm font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--paper)] transition"
                 >
                   <span>←</span>
-                  <span>რუკაზე დაბრუნება</span>
+                  <span>{t.common.backToMap}</span>
                 </Link>
               )}
 
@@ -1612,7 +2120,7 @@ export default function CreateListingForm() {
                   onClick={() => void goNext()}
                   className="inline-flex items-center gap-2 h-10.5 rounded-xl bg-[var(--moss)] px-6 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--leaf)] disabled:opacity-70 active:scale-[0.98] touch-manipulation cursor-pointer"
                 >
-                  <span>{resolvingStep ? "მისამართი ივსება…" : "შემდეგი"}</span>
+                  <span>{resolvingStep ? copy.addressFilling : t.common.next}</span>
                   {!resolvingStep ? <span>→</span> : null}
                 </button>
               ) : (
@@ -1621,7 +2129,7 @@ export default function CreateListingForm() {
                   disabled={submitting}
                   className="inline-flex items-center gap-2 h-10.5 rounded-xl bg-[var(--moss)] px-6 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--leaf)] disabled:opacity-60 active:scale-[0.98] touch-manipulation cursor-pointer"
                 >
-                  {submitting ? "ქვეყნდება…" : "განცხადების გამოქვეყნება"}
+                  {submitting ? t.create.publishing : copy.publishFullBtn}
                 </button>
               )}
             </div>
@@ -1632,56 +2140,56 @@ export default function CreateListingForm() {
         <aside className="hidden lg:block sticky top-4 rounded-2xl border border-[var(--mist)]/90 bg-white p-4.5 shadow-[0_4px_20px_rgba(20,32,28,0.04)] space-y-4">
           <div className="border-b border-[var(--mist)]/70 pb-3">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--moss)]">
-              შეჯამება
+              {copy.summaryEyebrow}
             </p>
             <h3 className="mt-0.5 font-[family-name:var(--font-display)] text-base font-bold text-[var(--ink)]">
-              განცხადების მონაცემები
+              {copy.summaryHeading}
             </h3>
           </div>
 
           <dl className="space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--ink-soft)]">სტატუსი</dt>
+              <dt className="text-[var(--ink-soft)]">{t.map.statusLabel}</dt>
               <dd className="font-semibold text-[var(--ink)]">
-                {form.tone ? TONE_LABELS[form.tone] : "არჩეული არ არის"}
+                {form.tone ? toneLabel(form.tone) : copy.notSelected}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--ink-soft)]">ცხოველი</dt>
+              <dt className="text-[var(--ink-soft)]">{t.map.animalLabel}</dt>
               <dd className="font-semibold text-[var(--ink)]">
-                {form.animal ?? "არჩეული არ არის"}
+                {form.animal ? animalLabel(form.animal) : copy.notSelected}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--ink-soft)]">სახელი</dt>
+              <dt className="text-[var(--ink-soft)]">{copy.summaryName}</dt>
               <dd className="font-semibold text-[var(--ink)] truncate max-w-[150px]">
                 {form.name.trim() || "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--ink-soft)]">ფოტოები</dt>
+              <dt className="text-[var(--ink-soft)]">{copy.summaryPhotos}</dt>
               <dd className="font-semibold text-[var(--ink)] tabular-nums">
                 {form.photos.length} / 4
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[var(--ink-soft)]">ლოკაცია</dt>
+              <dt className="text-[var(--ink-soft)]">{copy.summaryLocation}</dt>
               <dd className="font-semibold text-[var(--ink)] truncate max-w-[155px]">
-                {form.place.trim() || (form.lat != null ? "მონიშნულია" : "—")}
+                {form.place.trim() || (form.lat != null ? copy.pinnedShort : "—")}
               </dd>
             </div>
           </dl>
 
           <div className="rounded-xl bg-[var(--paper)]/75 border border-[var(--mist)]/70 p-3 text-[11px] leading-relaxed text-[var(--ink-soft)] space-y-1.5">
-            <p className="font-semibold text-[var(--ink)]">სასარგებლო რჩევა</p>
+            <p className="font-semibold text-[var(--ink)]">{copy.tipHeading}</p>
             <p>
               {step === 1
-                ? "აირჩიეთ ზუსტი სტატუსი, რათა რუკაზე შესაბამისი ფერის ნიშნული გამოჩნდეს."
+                ? copy.tipStep1
                 : step === 2
-                ? "მკაფიო ფოტო და გამორჩეული ნიშნები პოვნის შანსს მნიშვნელოვნად ზრდის."
+                ? copy.tipStep2
                 : step === 3
-                ? "მონიშნეთ ზუსტი ქუჩა ან სკვერი, სადაც ცხოველი ბოლოს შენიშნეთ."
-                : "გამოქვეყნებისთანავე შეძლებთ A4 სამძებრო პოსტერის ამობეჭდვას QR კოდით."}
+                ? copy.tipStep3
+                : copy.tipStep4}
             </p>
           </div>
         </aside>

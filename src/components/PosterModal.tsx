@@ -3,13 +3,79 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import type { PetListing } from "@/data/listings-types";
+import { useI18n, type Locale } from "@/lib/i18n";
 
 interface PosterModalProps {
   listing: PetListing | null;
   onClose: () => void;
 }
 
+const COPY: Record<
+  Locale,
+  {
+    dialogAria: string;
+    modalTitle: string;
+    modalSubtitle: string;
+    printBtn: string;
+    headlineLost: string;
+    headlineFound: string;
+    headlineGift: string;
+    location: string;
+    hasCollarYes: string;
+    callAnytime: string;
+    scanQr: string;
+    footerTagline: string;
+  }
+> = {
+  ka: {
+    dialogAria: "საბეჭდი ფლაერის გენერატორი",
+    modalTitle: "სამძებრო პოსტერი (A4 Flyer)",
+    modalSubtitle: "მზად არის დასაბეჭდად და ქუჩაში გასაკრავად",
+    printBtn: "ამობეჭდვა",
+    headlineLost: "დაიკარგა!",
+    headlineFound: "ნაპოვნია!",
+    headlineGift: "ჩუქდება!",
+    location: "ლოკაცია",
+    hasCollarYes: "აქვს",
+    callAnytime: "დაგვიკავშირდით ნებისმიერ დროს:",
+    scanQr: "სკანირება",
+    footerTagline:
+      "piu.ge — დაკარგული და ნაპოვნი ცხოველების ეროვნული პლატფორმა",
+  },
+  en: {
+    dialogAria: "Printable flyer generator",
+    modalTitle: "Printable Poster (A4 Flyer)",
+    modalSubtitle: "Ready to print and post around your neighborhood",
+    printBtn: "Print",
+    headlineLost: "LOST!",
+    headlineFound: "FOUND!",
+    headlineGift: "ADOPT ME!",
+    location: "Location",
+    hasCollarYes: "Yes",
+    callAnytime: "Contact us anytime:",
+    scanQr: "Scan QR",
+    footerTagline: "piu.ge — National lost & found pets platform in Georgia",
+  },
+  ru: {
+    dialogAria: "Генератор печатного постера",
+    modalTitle: "Постер для печати (A4)",
+    modalSubtitle: "Готов к печати и расклейке на улице",
+    printBtn: "Печать",
+    headlineLost: "ПРОПАЛ!",
+    headlineFound: "НАЙДЕН!",
+    headlineGift: "В ДОБРЫЕ РУКИ!",
+    location: "Локация",
+    hasCollarYes: "Есть",
+    callAnytime: "Звоните в любое время:",
+    scanQr: "Сканировать",
+    footerTagline: "piu.ge — национальная платформа поиска животных в Грузии",
+  },
+};
+
 export default function PosterModal({ listing, onClose }: PosterModalProps) {
+  const { locale, t, animalLabel } = useI18n();
+  const copy = COPY[locale];
+
   useEffect(() => {
     if (!listing) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -26,7 +92,11 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
   };
 
   const isLost = listing.tone === "lost";
-  const title = isLost ? "დაიკარგა!" : listing.tone === "found" ? "ნაპოვნია!" : "ჩუქდება!";
+  const title = isLost
+    ? copy.headlineLost
+    : listing.tone === "found"
+    ? copy.headlineFound
+    : copy.headlineGift;
   const photo =
     listing.photoUrls?.[0] ||
     listing.photoIconUrl ||
@@ -42,7 +112,7 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="საბეჭდი ფლაერის გენერატორი"
+      aria-label={copy.dialogAria}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -53,10 +123,10 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
         <div className="print:hidden flex items-center justify-between pb-4 mb-6 border-b border-[var(--mist)]">
           <div>
             <h3 className="font-display font-bold text-lg text-[var(--ink)]">
-              სამძებრო პოსტერი (A4 Flyer)
+              {copy.modalTitle}
             </h3>
             <p className="text-xs text-[var(--ink-soft)]">
-              მზად არის დასაბეჭდად და ქუჩაში გასაკრავად
+              {copy.modalSubtitle}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -67,12 +137,12 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
               </svg>
-              <span>ამობეჭდვა</span>
+              <span>{copy.printBtn}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="დახურვა"
+              aria-label={t.common.close}
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--ink-soft)] hover:text-[var(--ink)] rounded-xl hover:bg-[var(--paper)] transition"
             >
               ✕
@@ -98,7 +168,7 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
           {/* Reward Banner */}
           {listing.reward && (
             <div className="mb-4 py-1.5 px-4 bg-amber-400 text-amber-950 font-bold text-lg rounded-xl inline-block">
-              🎁 ჯილდო: {listing.reward}
+              🎁 {t.detail.reward}: {listing.reward}
             </div>
           )}
 
@@ -106,7 +176,7 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
           <div className="mx-auto my-4 w-64 h-64 sm:w-80 sm:h-80 rounded-2xl overflow-hidden border-2 border-[var(--ink)] bg-[var(--paper)] relative">
             <Image
               src={photo}
-              alt={listing.name || listing.animal}
+              alt={listing.name || animalLabel(listing.animal)}
               fill
               className="object-cover"
               unoptimized
@@ -115,32 +185,32 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
 
           {/* Pet Info */}
           <h2 className="text-2xl sm:text-3xl font-display font-bold mt-2">
-            {listing.name || "უცნობი"} ({listing.animal})
+            {listing.name || t.common.unknown} ({animalLabel(listing.animal)})
           </h2>
           {listing.breed && (
             <p className="text-sm font-semibold text-[var(--ink-soft)] mt-0.5">
-              ჯიში: {listing.breed}
+              {t.detail.breed}: {listing.breed}
             </p>
           )}
 
           {/* Details Table */}
           <div className="my-4 max-w-md mx-auto text-sm border-t border-b border-gray-300 py-3 grid grid-cols-2 gap-2 text-left">
             <div>
-              <span className="font-semibold">ლოკაცია:</span> {listing.place}
+              <span className="font-semibold">{copy.location}:</span> {listing.place}
             </div>
             {listing.eventDate && (
               <div>
-                <span className="font-semibold">თარიღი:</span> {listing.eventDate}
+                <span className="font-semibold">{t.detail.eventDate}:</span> {listing.eventDate}
               </div>
             )}
             {listing.color && (
               <div>
-                <span className="font-semibold">ფერი:</span> {listing.color}
+                <span className="font-semibold">{t.detail.color}:</span> {listing.color}
               </div>
             )}
             {listing.hasCollar === "კი" && (
               <div>
-                <span className="font-semibold">საყელური:</span> აქვს
+                <span className="font-semibold">{t.detail.collar}:</span> {copy.hasCollarYes}
               </div>
             )}
           </div>
@@ -156,7 +226,7 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
           <div className="bg-gray-100 p-4 rounded-2xl border-2 border-gray-300 max-w-lg mx-auto flex items-center justify-between gap-4">
             <div className="text-left">
               <p className="text-xs uppercase tracking-wider font-bold text-gray-500">
-                დაგვიკავშირდით ნებისმიერ დროს:
+                {copy.callAnytime}
               </p>
               <p className="text-2xl sm:text-3xl font-black text-red-600 tracking-wider">
                 {listing.contactPhone || "—"}
@@ -174,12 +244,12 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
                 alt="QR Code"
                 className="w-16 h-16 sm:w-20 sm:h-20 border border-gray-300 rounded-lg p-0.5"
               />
-              <span className="text-[9px] text-gray-500 block mt-0.5">სკანირება</span>
+              <span className="text-[9px] text-gray-500 block mt-0.5">{copy.scanQr}</span>
             </div>
           </div>
 
           <div className="mt-4 text-[10px] text-gray-400 font-medium">
-            piu.ge — დაკარგული და ნაპოვნი ცხოველების ეროვნული პლატფორმა
+            {copy.footerTagline}
           </div>
         </div>
       </div>

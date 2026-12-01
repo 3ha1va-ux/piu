@@ -5,6 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { PetListing } from "@/data/listings-types";
 import { listingIconUrl } from "@/lib/listingMedia";
 import { markerVisual } from "@/lib/markerStyles";
+import { useI18n } from "@/lib/i18n";
 
 /** How many sidebar rows to show initially / per scroll chunk */
 const PAGE_SIZE = 40;
@@ -20,6 +21,7 @@ export default function VirtualListingList({
   activeId,
   onSelect,
 }: Props) {
+  const { t, caption } = useI18n();
   const parentRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(() =>
     Math.min(PAGE_SIZE, items.length),
@@ -104,8 +106,8 @@ export default function VirtualListingList({
 
   if (items.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center px-5 py-8 text-[15px] text-ink-soft">
-        ამ ფილტრით / არეალში განცხადება არ არის.
+      <div className="flex h-full items-center justify-center px-5 py-8 text-center text-[14px] text-ink-soft">
+        {t.map.noListingsInArea}
       </div>
     );
   }
@@ -133,7 +135,7 @@ export default function VirtualListingList({
                   transform: `translateY(${row.start}px)`,
                 }}
               >
-                კიდევ {items.length - visibleCount} · ჩამოსქროლე…
+                {t.map.moreScroll.replace("{count}", String(items.length - visibleCount))}
               </div>
             );
           }
@@ -190,7 +192,7 @@ export default function VirtualListingList({
                     aria-hidden
                   />
                   <span className="truncate">
-                    {visual.caption} · {item.place}
+                    {caption(item.animal, item.tone)} · {item.place}
                   </span>
                 </span>
               </span>

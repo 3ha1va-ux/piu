@@ -20,7 +20,8 @@ import {
 } from "@/data/listings-types";
 import type { MapBBox, ServerCluster, ToneCounts } from "@/data/listings-types";
 import { resolveMapView } from "@/lib/mapFrame";
-import { mapPinHtml, markerVisual, toneColor, TONE_COLORS } from "@/lib/markerStyles";
+import { mapPinHtml, toneColor, TONE_COLORS } from "@/lib/markerStyles";
+import { getCaption, getDictionary, useI18n, type Locale } from "@/lib/i18n";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
@@ -178,19 +179,43 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function listingTooltipHtml(item: PetListing): string {
-  const visual = markerVisual(item.animal, item.tone);
+function toneBadgeStyle(tone: ListingTone): string {
+  if (tone === "lost") {
+    return "background:rgba(220,38,38,0.94);color:#ffffff;";
+  }
+  if (tone === "gift") {
+    return "background:rgba(251,191,36,0.96);color:#14201c;";
+  }
+  return "background:rgba(31,74,58,0.94);color:#ffffff;";
+}
+
+function readableToneTextColor(tone: ListingTone): string {
+  if (tone === "gift") return "#b45309";
+  return toneColor(tone);
+}
+
+function formatShortDate(raw?: string): string | null {
+  if (!raw) return null;
+  const d = raw.slice(0, 10);
+  const [, m, day] = d.split("-");
+  if (!m || !day) return null;
+  return `${day}.${m}`;
+}
+
+function listingTooltipHtml(item: PetListing, locale: Locale): string {
+  const captionText = getCaption(locale, item.animal, item.tone);
   return [
     `<div class="ipove-tip">`,
-    `<p class="ipove-tip-cap" style="color:${toneColor(item.tone)}">${escapeHtml(visual.caption)}</p>`,
-    `<p class="ipove-tip-name">${escapeHtml(item.name)}</p>`,
-    `<p class="ipove-tip-place">${escapeHtml(item.place)}</p>`,
+    `<div class="ipove-tip-cap" style="color:${readableToneTextColor(item.tone)}">${escapeHtml(captionText)}</div>`,
+    `<div class="ipove-tip-name">${escapeHtml(item.name)}</div>`,
+    `<div class="ipove-tip-place">${escapeHtml(item.place)}</div>`,
     `</div>`,
   ].join("");
 }
 
-function listingPopupHtml(item: PetListing): string {
-  const visual = markerVisual(item.animal, item.tone);
+function listingPopupHtml(item: PetListing, locale: Locale): string {
+  const dict = getDictionary(locale);
+  const captionText = getCaption(locale, item.animal, item.tone);
   const photo =
     item.photoUrls?.[
       Math.min(
@@ -200,19 +225,29 @@ function listingPopupHtml(item: PetListing): string {
     ] ?? item.photoUrls?.[0];
   const detailHref = `/gancxadeba/${encodeURIComponent(item.id)}`;
   const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}`;
+  const shortDate = formatShortDate(item.eventDate || item.createdAt);
+
+  const badgeHtml = `<span class="ipove-popup-badge" style="${toneBadgeStyle(item.tone)}">${escapeHtml(captionText)}</span>`;
+
+  const pinSvg = `<svg class="ipove-popup-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.8-7-11a7 7 0 1 1 14 0c0 5.2-7 11-7 11z"/><circle cx="12" cy="10" r="2.3"/></svg>`;
+  const navSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`;
+  const arrowSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 
   return [
     `<a class="ipove-popup" href="${detailHref}">`,
     photo
-      ? `<div class="ipove-popup-media"><img class="ipove-popup-photo" src="${escapeHtml(photo)}" alt="${escapeHtml(item.name)}" draggable="false" /></div>`
+      ? `<div class="ipove-popup-media"><img class="ipove-popup-photo" src="${escapeHtml(photo)}" alt="${escapeHtml(item.name)}" draggable="false" /><div class="ipove-popup-scrim"></div>${badgeHtml}</div>`
       : "",
-    `<div class="ipove-popup-body">`,
-    `<p class="ipove-popup-cap" style="color:${toneColor(item.tone)}">${escapeHtml(visual.caption)}</p>`,
-    `<p class="ipove-popup-name">${escapeHtml(item.name)}</p>`,
-    `<p class="ipove-popup-place">${escapeHtml(item.place)}</p>`,
-    `<div class="ipove-popup-actions" style="margin-top:8px; display:flex; gap:6px;">`,
-    `<span style="flex:1; padding:5px 8px; font-size:11px; font-weight:600; text-align:center; border-radius:8px; background:var(--moss,#1f4a3a); color:#fff; display:block;">დეტალურად</span>`,
-    `<button type="button" class="ipove-popup-nav-btn" data-nav="${navUrl}" style="padding:5px 8px; font-size:11px; font-weight:600; text-align:center; border-radius:8px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; display:inline-flex; align-items:center; gap:3px; cursor:pointer;">🗺️ ნავიგაცია</button>`,
+    `<div class="ipove-popup-body${photo ? "" : " ipove-popup-body-nophoto"}">`,
+    photo ? "" : `<div class="ipove-popup-inline-badge">${badgeHtml}</div>`,
+    `<div class="ipove-popup-head">`,
+    `<span class="ipove-popup-name">${escapeHtml(item.name)}</span>`,
+    shortDate ? `<span class="ipove-popup-date">${escapeHtml(shortDate)}</span>` : "",
+    `</div>`,
+    `<div class="ipove-popup-place">${pinSvg}<span>${escapeHtml(item.place)}</span></div>`,
+    `<div class="ipove-popup-actions">`,
+    `<span class="ipove-popup-primary"><span>${escapeHtml(dict.common.details)}</span>${arrowSvg}</span>`,
+    `<button type="button" class="ipove-popup-nav-btn" data-nav="${navUrl}" title="${escapeHtml(dict.map.routeTitle)}">${navSvg}<span>${escapeHtml(dict.map.routeBtn)}</span></button>`,
     `</div>`,
     `</div>`,
     `</a>`,
@@ -250,6 +285,8 @@ function ClusteredMarkers({
   onSelect: SelectHandler;
 }) {
   const map = useMap();
+  const { locale } = useI18n();
+  const localeRef = useLatestRef(locale);
   const groupRef = useRef<L.MarkerClusterGroup | null>(null);
   const markersByIdRef = useRef(new Map<string, L.Marker>());
   const listingByIdRef = useRef(new Map<string, PetListing>());
@@ -295,8 +332,8 @@ function ClusteredMarkers({
           existing.setLatLng([item.lat, item.lng]);
           structureChanged = true;
         }
-        existing.setPopupContent(listingPopupHtml(item));
-        existing.setTooltipContent(listingTooltipHtml(item));
+        existing.setPopupContent(listingPopupHtml(item, localeRef.current));
+        existing.setTooltipContent(listingTooltipHtml(item, localeRef.current));
         continue;
       }
 
@@ -309,13 +346,13 @@ function ClusteredMarkers({
         listingTone: item.tone,
       } as ToneMarkerOptions);
 
-      marker.bindTooltip(listingTooltipHtml(item), {
+      marker.bindTooltip(listingTooltipHtml(item, localeRef.current), {
         direction: "top",
         offset: [0, -28],
         opacity: 1,
         className: "ipove-tooltip",
       });
-      marker.bindPopup(listingPopupHtml(item), {
+      marker.bindPopup(listingPopupHtml(item, localeRef.current), {
         maxWidth: 300,
         minWidth: 240,
         className: "ipove-popup-wrap",
@@ -459,7 +496,7 @@ function ClusteredMarkers({
       return;
     }
     syncListings.current(listings);
-  }, [listings]);
+  }, [listings, locale]);
 
   useEffect(() => {
     const markersById = markersByIdRef.current;
@@ -520,6 +557,7 @@ function PinnedListingMarker({
   onSelect: SelectHandler;
 }) {
   const map = useMap();
+  const { locale } = useI18n();
   const onSelectRef = useLatestRef(onSelect);
   const listingRef = useLatestRef(listing);
 
@@ -533,7 +571,7 @@ function PinnedListingMarker({
       listingTone: current.tone,
     } as ToneMarkerOptions);
 
-    marker.bindPopup(listingPopupHtml(current), {
+    marker.bindPopup(listingPopupHtml(current, locale), {
       maxWidth: 300,
       minWidth: 240,
       className: "ipove-popup-wrap",
@@ -584,6 +622,7 @@ function PinnedListingMarker({
     listing.animal,
     listing.tone,
     panTo,
+    locale,
     listingRef,
     onSelectRef,
   ]);
@@ -698,6 +737,8 @@ function PlaceFlight({ target }: { target: PlaceTarget | null }) {
 
 function UserLocationControl() {
   const map = useMap();
+  const { t } = useI18n();
+  const tRef = useLatestRef(t);
   const userMarkerRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
@@ -718,8 +759,8 @@ function UserLocationControl() {
           container
         );
         button.type = "button";
-        button.title = "ჩემი მდებარეობის პოვნა რუკაზე";
-        button.setAttribute("aria-label", "ჩემი მდებარეობა");
+        button.title = tRef.current.map.locateMeTitle;
+        button.setAttribute("aria-label", tRef.current.map.locateMeTitle);
 
         const renderIcon = (loading: boolean) => {
           if (loading) {
@@ -751,7 +792,7 @@ function UserLocationControl() {
           if (isLocating) return;
 
           if (typeof window === "undefined" || !("geolocation" in navigator)) {
-            alert("თქვენს მოწყობილობას არ აქვს GPS / ლოკაციის მხარდაჭერა.");
+            alert(tRef.current.map.geoNotSupported);
             return;
           }
 
@@ -789,7 +830,7 @@ function UserLocationControl() {
               fillColor: "#2563eb",
               fillOpacity: 1,
             });
-            marker.bindTooltip("თქვენ აქ იმყოფებით", {
+            marker.bindTooltip(tRef.current.map.youAreHere, {
               permanent: false,
               direction: "top",
             });
@@ -827,13 +868,11 @@ function UserLocationControl() {
 
           const showGeoAlert = (error: GeolocationPositionError) => {
             if (error.code === error.PERMISSION_DENIED) {
-              alert(
-                "ლოკაციის გაზიარება დაბლოკილია. გთხოვთ, ბრაუზერის პარამეტრებში ჩართოთ ლოკაცია piu.ge-სთვის."
-              );
+              alert(tRef.current.map.geoDenied);
             } else if (error.code === error.TIMEOUT) {
-              alert("ლოკაციის დადგენის დრო ამოიწურა. გთხოვთ, სცადოთ ხელახლა.");
+              alert(tRef.current.map.geoTimeout);
             } else {
-              alert("თქვენი მდებარეობის დადგენა ვერ მოხერხდა. შეამოწმეთ მოწყობილობის GPS.");
+              alert(tRef.current.map.geoFailed);
             }
           };
 
@@ -887,6 +926,7 @@ export default function PetMap({
   onViewportChange,
 }: PetMapProps) {
   const ready = useClientReady();
+  const { t } = useI18n();
   const hasFocusBoot = Boolean(pinnedListing || focusTarget);
   const [boot] = useState(() => {
     const isClient = typeof window !== "undefined";
@@ -916,7 +956,7 @@ export default function PetMap({
   if (!ready) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#d8e6df] text-moss">
-        <p className="text-sm font-medium">რუკა იტვირთება…</p>
+        <p className="text-sm font-medium">{t.map.loadingMap}</p>
       </div>
     );
   }
