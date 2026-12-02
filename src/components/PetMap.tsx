@@ -664,18 +664,33 @@ function FitGeorgiaOnBoot({ enabled }: { enabled: boolean }) {
   const doneRef = useRef(false);
 
   useEffect(() => {
-    map.invalidateSize();
-    const t1 = setTimeout(() => map.invalidateSize(), 200);
-    const t2 = setTimeout(() => map.invalidateSize(), 600);
-    const onResize = () => map.invalidateSize();
-    window.addEventListener("resize", onResize);
-    window.addEventListener("orientationchange", onResize);
+    const safeInvalidate = () => {
+      try {
+        map.invalidateSize({ animate: false });
+      } catch {
+        // map may be mid-unmount
+      }
+    };
+
+    safeInvalidate();
+    const t1 = setTimeout(safeInvalidate, 200);
+    const t2 = setTimeout(safeInvalidate, 600);
+    window.addEventListener("resize", safeInvalidate);
+    window.addEventListener("orientationchange", safeInvalidate);
+
+    let ro: ResizeObserver | null = null;
+    const container = map.getContainer();
+    if (typeof ResizeObserver !== "undefined" && container) {
+      ro = new ResizeObserver(() => safeInvalidate());
+      ro.observe(container);
+    }
 
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("orientationchange", onResize);
+      window.removeEventListener("resize", safeInvalidate);
+      window.removeEventListener("orientationchange", safeInvalidate);
+      ro?.disconnect();
     };
   }, [map]);
 
@@ -909,7 +924,7 @@ function UserLocationControl() {
         map.removeLayer(userMarkerRef.current);
       }
     };
-  }, [map]);
+  }, [map, tRef]);
 
   return null;
 }
@@ -981,10 +996,24 @@ export default function PetMap({
       maxBoundsViscosity={GEORGIA_MAX_BOUNDS_VISCOSITY}
     >
       <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        subdomains={["a", "b", "c"]}
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={19}
         maxNativeZoom={19}
+        keepBuffer={4}
+        updateWhenZooming={false}
+        eventHandlers={{
+          tileerror: (e) => {
+            const img = e.tile as HTMLImageElement | undefined;
+            if (!img) return;
+            const retries = Number(img.dataset.retries || "0");
+            if (retries >= 2) return;
+            img.dataset.retries = String(retries + 1);
+            const baseSrc = img.src.split("?")[0];
+            window.setTimeout(() => {
+              img.src = `${baseSrc}?r=${retries + 1}&t=${Date.now()}`;
+            }, retries === 0 ? 500 : 1500);
+          },
+        }}
       />
       <ZoomControl position="bottomright" />
       <UserLocationControl />

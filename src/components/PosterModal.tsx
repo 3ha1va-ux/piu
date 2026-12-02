@@ -104,7 +104,7 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
 
   const currentUrl = `https://piu.ge/gancxadeba/${encodeURIComponent(listing.id)}`;
 
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=4&data=${encodeURIComponent(
     currentUrl
   )}`;
 
@@ -116,12 +116,12 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
     >
-      <div className="relative w-full max-w-2xl bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-[var(--mist)] my-8">
+      <div className="relative w-full max-w-2xl bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-[var(--mist)] my-auto">
         {/* Top Control Bar (Hidden during print) */}
-        <div className="print:hidden flex items-center justify-between pb-4 mb-6 border-b border-[var(--mist)]">
-          <div>
+        <div className="print:hidden flex items-center justify-between gap-3 pb-4 mb-6 border-b border-[var(--mist)]">
+          <div className="min-w-0">
             <h3 className="font-display font-bold text-lg text-[var(--ink)]">
               {copy.modalTitle}
             </h3>
@@ -129,10 +129,10 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
               {copy.modalSubtitle}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handlePrint}
-              className="px-4 py-2 bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-xs font-semibold rounded-xl transition shadow-sm flex items-center gap-2"
+              className="px-4 py-2 bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-xs font-semibold rounded-xl transition shadow-sm flex items-center gap-2 cursor-pointer"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -143,113 +143,131 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
               type="button"
               onClick={onClose}
               aria-label={t.common.close}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--ink-soft)] hover:text-[var(--ink)] rounded-xl hover:bg-[var(--paper)] transition"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--ink-soft)] hover:text-[var(--ink)] rounded-xl hover:bg-[var(--paper)] transition cursor-pointer"
             >
               ✕
             </button>
           </div>
         </div>
 
-        {/* Printable Poster Container */}
-        <div className="printable-poster border-4 border-[var(--ink)] p-6 sm:p-8 rounded-2xl text-center bg-white text-[var(--ink)]">
-          {/* Main Headline */}
+        {/* Printable Poster Container — Street-Readable High-Contrast A4 Flyer */}
+        <div className="printable-poster overflow-hidden rounded-2xl border-[4px] border-black bg-white text-black">
+          {/* Full-Width High-Visibility Top Banner */}
           <div
-            className={`py-2 px-6 rounded-xl font-display font-black text-3xl sm:text-5xl tracking-wide uppercase inline-block mb-4 ${
+            className={`w-full px-4 py-3.5 sm:py-4 text-center font-display font-black text-4xl sm:text-5xl print:text-[50px] leading-none tracking-wider uppercase ${
               isLost
                 ? "bg-red-600 text-white"
                 : listing.tone === "found"
-                ? "bg-emerald-600 text-white"
-                : "bg-blue-600 text-white"
+                ? "bg-emerald-700 text-white"
+                : "bg-sky-700 text-white"
             }`}
           >
             {title}
           </div>
 
-          {/* Reward Banner */}
+          {/* Full-Width Reward Strip (if set) */}
           {listing.reward && (
-            <div className="mb-4 py-1.5 px-4 bg-amber-400 text-amber-950 font-bold text-lg rounded-xl inline-block">
-              🎁 {t.detail.reward}: {listing.reward}
+            <div className="w-full border-b-2 border-black bg-amber-300 px-4 py-2 text-center text-lg sm:text-xl font-black text-black tracking-wide">
+              {t.detail.reward}: {listing.reward}
             </div>
           )}
 
-          {/* Big Photo */}
-          <div className="mx-auto my-4 w-64 h-64 sm:w-80 sm:h-80 rounded-2xl overflow-hidden border-2 border-[var(--ink)] bg-[var(--paper)] relative">
-            <Image
-              src={photo}
-              alt={listing.name || animalLabel(listing.animal)}
-              fill
-              className="object-cover"
-              unoptimized
-            />
-          </div>
-
-          {/* Pet Info */}
-          <h2 className="text-2xl sm:text-3xl font-display font-bold mt-2">
-            {listing.name || t.common.unknown} ({animalLabel(listing.animal)})
-          </h2>
-          {listing.breed && (
-            <p className="text-sm font-semibold text-[var(--ink-soft)] mt-0.5">
-              {t.detail.breed}: {listing.breed}
-            </p>
-          )}
-
-          {/* Details Table */}
-          <div className="my-4 max-w-md mx-auto text-sm border-t border-b border-gray-300 py-3 grid grid-cols-2 gap-2 text-left">
-            <div>
-              <span className="font-semibold">{copy.location}:</span> {listing.place}
+          <div className="p-4 sm:p-6 flex flex-col gap-4">
+            {/* Full-Width Large Hero Photo */}
+            <div className="relative w-full aspect-[4/3] max-h-[360px] print:max-h-[390px] overflow-hidden rounded-xl border-2 border-black bg-neutral-100">
+              <Image
+                src={photo}
+                alt={listing.name || animalLabel(listing.animal)}
+                fill
+                className="object-cover"
+                unoptimized
+              />
             </div>
-            {listing.eventDate && (
-              <div>
-                <span className="font-semibold">{t.detail.eventDate}:</span> {listing.eventDate}
-              </div>
-            )}
-            {listing.color && (
-              <div>
-                <span className="font-semibold">{t.detail.color}:</span> {listing.color}
-              </div>
-            )}
-            {listing.hasCollar === "კი" && (
-              <div>
-                <span className="font-semibold">{t.detail.collar}:</span> {copy.hasCollarYes}
-              </div>
-            )}
-          </div>
 
-          {/* Description */}
-          {listing.description && (
-            <p className="text-xs sm:text-sm text-gray-700 italic max-w-lg mx-auto mb-6">
-              „{listing.description}“
-            </p>
-          )}
-
-          {/* Contact Numbers in Huge Font */}
-          <div className="bg-gray-100 p-4 rounded-2xl border-2 border-gray-300 max-w-lg mx-auto flex items-center justify-between gap-4">
-            <div className="text-left">
-              <p className="text-xs uppercase tracking-wider font-bold text-gray-500">
-                {copy.callAnytime}
-              </p>
-              <p className="text-2xl sm:text-3xl font-black text-red-600 tracking-wider">
-                {listing.contactPhone || "—"}
-              </p>
-              {listing.contactName && (
-                <p className="text-xs text-gray-600 font-medium">{listing.contactName}</p>
+            {/* Pet Name & Type */}
+            <div className="text-center">
+              <h2 className="font-display text-3xl sm:text-4xl print:text-[34px] font-black leading-tight text-black">
+                {listing.name || t.common.unknown}{" "}
+                <span className="font-bold text-black/75">
+                  ({animalLabel(listing.animal)})
+                </span>
+              </h2>
+              {listing.breed && (
+                <p className="mt-1 text-base sm:text-lg font-bold text-black/80">
+                  {t.detail.breed}: {listing.breed}
+                </p>
               )}
             </div>
 
-            {/* QR Code */}
-            <div className="flex-shrink-0 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={qrCodeUrl}
-                alt="QR Code"
-                className="w-16 h-16 sm:w-20 sm:h-20 border border-gray-300 rounded-lg p-0.5"
-              />
-              <span className="text-[9px] text-gray-500 block mt-0.5">{copy.scanQr}</span>
+            {/* Full-Width High-Contrast Details Grid */}
+            <div className="grid grid-cols-2 gap-x-5 gap-y-2 border-y-2 border-black/20 py-3 text-left text-sm sm:text-base text-black">
+              <div className="col-span-2 sm:col-span-1">
+                <span className="font-extrabold">{copy.location}:</span>{" "}
+                <span className="font-medium">{listing.place}</span>
+              </div>
+              {listing.eventDate && (
+                <div>
+                  <span className="font-extrabold">{t.detail.eventDate}:</span>{" "}
+                  <span className="font-medium tabular-nums">{listing.eventDate}</span>
+                </div>
+              )}
+              {listing.color && (
+                <div>
+                  <span className="font-extrabold">{t.detail.color}:</span>{" "}
+                  <span className="font-medium">{listing.color}</span>
+                </div>
+              )}
+              {listing.hasCollar === "კი" && (
+                <div>
+                  <span className="font-extrabold">{t.detail.collar}:</span>{" "}
+                  <span className="font-medium">{copy.hasCollarYes}</span>
+                </div>
+              )}
             </div>
-          </div>
 
-          <div className="mt-4 text-[10px] text-gray-400 font-medium">
-            {copy.footerTagline}
+            {/* Description (clamped to 3 lines so poster always stays 1 A4 page) */}
+            {listing.description && (
+              <p className="text-center text-sm sm:text-base font-medium leading-snug text-black/90 line-clamp-3">
+                „{listing.description}“
+              </p>
+            )}
+
+            {/* Giant High-Contrast Contact + QR Block */}
+            <div className="flex items-center justify-between gap-4 rounded-2xl border-[3px] border-black bg-neutral-100 p-4 sm:p-5">
+              <div className="min-w-0 text-left">
+                <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-black/70">
+                  {copy.callAnytime}
+                </p>
+                <p className="mt-1 text-3xl sm:text-5xl print:text-[42px] font-black leading-none tracking-wider text-red-600 tabular-nums">
+                  {listing.contactPhone || "—"}
+                </p>
+                {listing.contactName && (
+                  <p className="mt-1.5 text-sm sm:text-base font-bold text-black">
+                    {listing.contactName}
+                  </p>
+                )}
+              </div>
+
+              {/* Large Crisp QR Code */}
+              <div className="shrink-0 text-center">
+                <div className="rounded-xl border-2 border-black bg-white p-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={qrCodeUrl}
+                    alt="QR Code"
+                    className="h-24 w-24 sm:h-28 sm:w-28 block"
+                  />
+                </div>
+                <span className="mt-1 block text-[11px] font-extrabold uppercase tracking-wide text-black">
+                  {copy.scanQr}
+                </span>
+              </div>
+            </div>
+
+            {/* Footer Brand Strip */}
+            <div className="text-center text-xs font-bold tracking-wide text-black/65">
+              {copy.footerTagline}
+            </div>
           </div>
         </div>
       </div>

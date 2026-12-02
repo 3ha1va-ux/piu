@@ -15,6 +15,14 @@ export default function TelemetryCollector() {
     // Do not track admin dashboard visits to keep user stats clean
     if (pathname.startsWith("/admin")) return;
 
+    // Report once per browser session so route clicks don't burn serverless quota
+    try {
+      if (sessionStorage.getItem("piu_telemetry_sent")) return;
+      sessionStorage.setItem("piu_telemetry_sent", "1");
+    } catch {
+      // ignore restricted storage
+    }
+
     let isCancelled = false;
 
     async function sendTelemetry() {

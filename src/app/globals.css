@@ -632,3 +632,38 @@ body {
     scroll-behavior: auto;
   }
 }
+
+/* Print ONLY the A4 poster on a single page when PosterModal is open */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body:has(.printable-poster) {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body:has(.printable-poster) * {
+    visibility: hidden !important;
+  }
+
+  body:has(.printable-poster) .printable-poster,
+  body:has(.printable-poster) .printable-poster * {
+    visibility: visible !important;
+  }
+
+  body:has(.printable-poster) .printable-poster {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

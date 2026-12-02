@@ -208,9 +208,24 @@ export default function LocationPickerMap({
         maxBoundsViscosity={GEORGIA_MAX_BOUNDS_VISCOSITY}
       >
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          subdomains={["a", "b", "c"]}
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
+          maxNativeZoom={19}
+          keepBuffer={4}
+          updateWhenZooming={false}
+          eventHandlers={{
+            tileerror: (e) => {
+              const img = e.tile as HTMLImageElement | undefined;
+              if (!img) return;
+              const retries = Number(img.dataset.retries || "0");
+              if (retries >= 2) return;
+              img.dataset.retries = String(retries + 1);
+              const baseSrc = img.src.split("?")[0];
+              window.setTimeout(() => {
+                img.src = `${baseSrc}?r=${retries + 1}&t=${Date.now()}`;
+              }, retries === 0 ? 500 : 1500);
+            },
+          }}
         />
         <ZoomControl position="bottomright" />
         <ClickHandler onPick={onPick} />

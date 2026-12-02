@@ -65,6 +65,8 @@ export async function GET(request: Request) {
   });
 
   return NextResponse.json(result, {
-    headers: { "Cache-Control": "no-store" },
+    headers: {
+      "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+    },
   });
 }

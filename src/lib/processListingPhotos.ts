@@ -163,3 +163,94 @@ export async function processAndStoreListingPhotos(
     mainPhotoIndex: clampedMain,
   };
 }
+
+/**
+ * Process and store additional photos uploaded during listing edit.
+ * Uses unique timestamped keys so existing kept photos are never overwritten.
+ */
+export async function processAdditionalListingPhotos(
+  listingId: string,
+  files: File[],
+): Promise<{ url: string; iconUrl: string }[]> {
+  const images = files.filter(
+    (f) => f.type.startsWith("image/") && f.size > 0 && f.size <= MAX_PHOTO_UPLOAD_BYTES,
+  );
+  if (images.length === 0) return [];
+
+  const sharp = await getSharp();
+  const stamp = Date.now().toString(36);
+  const results: { url: string; iconUrl: string }[] = [];
+
+  for (let i = 0; i < images.length; i++) {
+    const file = images[i]!;
+    const input = Buffer.from(await file.arrayBuffer());
+    const slot = `edit-${stamp}-${i + 1}`;
+
+    if (!sharp) {
+      const ext = file.type.includes("png")
+        ? "png"
+        : file.type.includes("webp")
+        ? "webp"
+        : "jpg";
+      const full = await storeMediaObject({
+        key: `uploads/${listingId}/${slot}.${ext}`,
+        body: input,
+        contentType: file.type || "image/jpeg",
+      });
+      results.push({ url: full.url, iconUrl: full.url });
+      continue;
+    }
+
+    let fullBuf: Buffer;
+    let fullType = "image/avif";
+    let fullExt = "avif";
+    try {
+      fullBuf = await sharp(input)
+        .rotate()
+        .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+        .avif({ quality: 52, effort: 4 })
+        .toBuffer();
+    } catch {
+      try {
+        fullBuf = await sharp(input)
+          .rotate()
+          .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 82, mozjpeg: true })
+          .toBuffer();
+        fullType = "image/jpeg";
+        fullExt = "jpg";
+      } catch {
+        fullBuf = input;
+        fullType = file.type || "image/jpeg";
+        fullExt = "jpg";
+      }
+    }
+
+    const full = await storeMediaObject({
+      key: `uploads/${listingId}/${slot}.${fullExt}`,
+      body: fullBuf,
+      contentType: fullType,
+    });
+
+    let iconUrl = full.url;
+    try {
+      const iconBuf = await sharp(input)
+        .rotate()
+        .resize({ width: 72, height: 72, fit: "cover", position: "attention" })
+        .avif({ quality: 38, effort: 4 })
+        .toBuffer();
+      const icon = await storeMediaObject({
+        key: `uploads/${listingId}/${slot}-icon.avif`,
+        body: iconBuf,
+        contentType: "image/avif",
+      });
+      iconUrl = icon.url;
+    } catch {
+      // fall back to full photo url
+    }
+
+    results.push({ url: full.url, iconUrl });
+  }
+
+  return results;
+}

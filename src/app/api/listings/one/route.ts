@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { petListings } from "@/data/listings-data";
-import { withDemoPhotos } from "@/lib/demoPhotos";
-import { readUserListings } from "@/lib/userListingsStore";
+import { getListingById } from "@/lib/getListing";
 
 export const runtime = "nodejs";
 
@@ -11,18 +9,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Missing id" }, { status: 400 });
   }
 
-  const users = await readUserListings();
-  const listing =
-    users.find((item) => item.id === id) ??
-    petListings.find((item) => item.id === id) ??
-    null;
+  const listing = await getListingById(id);
 
   if (!listing) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   return NextResponse.json(
-    { listing: withDemoPhotos(listing) },
-    { headers: { "Cache-Control": "no-store" } },
+    { listing },
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+      },
+    },
   );
 }

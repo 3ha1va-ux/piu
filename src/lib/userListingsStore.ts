@@ -81,7 +81,9 @@ function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const MEMORY_CACHE_TTL_MS = 30_000;
 let memoryCache: PetListing[] | null = null;
+let memoryCacheFetchedAt = 0;
 let hydratePromise: Promise<PetListing[]> | null = null;
 
 async function hydrate(): Promise<PetListing[]> {
@@ -95,6 +97,7 @@ async function hydrate(): Promise<PetListing[]> {
     if (!error && Array.isArray(data)) {
       const list = (data as DbListingRow[]).map(dbRowToPetListing);
       memoryCache = list;
+      memoryCacheFetchedAt = Date.now();
       return list;
     }
   } catch (err) {
@@ -105,6 +108,7 @@ async function hydrate(): Promise<PetListing[]> {
     const remote = await readJsonFromR2<PetListing[]>(R2_LISTINGS_KEY);
     if (Array.isArray(remote)) {
       memoryCache = remote;
+      memoryCacheFetchedAt = Date.now();
       try {
         writeLocalFile(remote);
       } catch {
@@ -115,11 +119,14 @@ async function hydrate(): Promise<PetListing[]> {
   }
   const local = readLocalFile();
   memoryCache = local;
+  memoryCacheFetchedAt = Date.now();
   return local;
 }
 
 export async function readUserListings(): Promise<PetListing[]> {
-  if (memoryCache) return memoryCache;
+  if (memoryCache && Date.now() - memoryCacheFetchedAt < MEMORY_CACHE_TTL_MS) {
+    return memoryCache;
+  }
   if (!hydratePromise) hydratePromise = hydrate();
   try {
     return await hydratePromise;
@@ -130,6 +137,7 @@ export async function readUserListings(): Promise<PetListing[]> {
 
 async function persistListings(listings: PetListing[]): Promise<void> {
   memoryCache = listings;
+  memoryCacheFetchedAt = Date.now();
   try {
     writeLocalFile(listings);
   } catch {
@@ -247,15 +255,23 @@ export async function createUserListing(
 
 export async function deleteUserListing(id: string): Promise<boolean> {
   return withWriteLock(async () => {
+    let deletedInDb = false;
     try {
-      await supabaseAdmin.from("listings").delete().eq("id", id);
+      const { data, error } = await supabaseAdmin
+        .from("listings")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      if (!error && Array.isArray(data) && data.length > 0) {
+        deletedInDb = true;
+      }
     } catch (err) {
       console.error("Supabase delete error:", err);
     }
 
     const all = await readUserListings();
     const index = all.findIndex((item) => item.id === id);
-    if (index === -1) return false;
+    if (index === -1) return deletedInDb;
     const next = all.filter((item) => item.id !== id);
     await persistListings(next);
     return true;
@@ -347,28 +363,48 @@ function writeViewsMap(map: Record<string, number>) {
 }
 
 export async function incrementListingViews(id: string): Promise<number> {
+  // For real Supabase user listings, read the true DB count first so serverless
+  // cold starts never overwrite accumulated views back to 1.
+  if (id.startsWith("u-")) {
+    try {
+      const { data } = await supabaseAdmin
+        .from("listings")
+        .select("views")
+        .eq("id", id)
+        .single();
+
+      const dbCurrent =
+        typeof data?.views === "number" && Number.isFinite(data.views)
+          ? data.views
+          : 0;
+      const nextViews = dbCurrent + 1;
+
+      await supabaseAdmin
+        .from("listings")
+        .update({ views: nextViews })
+        .eq("id", id);
+
+      const map = readViewsMap();
+      map[id] = nextViews;
+      writeViewsMap(map);
+
+      if (memoryCache) {
+        const idx = memoryCache.findIndex((item) => item.id === id);
+        if (idx !== -1) {
+          memoryCache[idx].views = nextViews;
+        }
+      }
+
+      return nextViews;
+    } catch {
+      // Fall through to local fallback on transient DB error
+    }
+  }
+
   const map = readViewsMap();
   const current = (map[id] || 0) + 1;
   map[id] = current;
   writeViewsMap(map);
-
-  // If it's a user listing in Supabase, update views column
-  if (id.startsWith("u-")) {
-    try {
-      await supabaseAdmin
-        .from("listings")
-        .update({ views: current })
-        .eq("id", id);
-    } catch {}
-
-    if (memoryCache) {
-      const idx = memoryCache.findIndex((item) => item.id === id);
-      if (idx !== -1) {
-        memoryCache[idx].views = current;
-      }
-    }
-  }
-
   return current;
 }
 

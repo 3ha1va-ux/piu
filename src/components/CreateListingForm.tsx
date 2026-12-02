@@ -167,7 +167,7 @@ const COPY: Record<
     ],
     errOutsideGeorgia: "მონიშნე ადგილი საქართველოს ფარგლებში",
     errImageFilesOnly: "გთხოვთ აირჩიოთ სურათის ფაილები (JPG, PNG, WebP)",
-    errMaxPhotos: "მაქსიმუმ 4 ფოტოს ატვირთვაა შესაძლებელი",
+    errMaxPhotos: "მაქსიმუმ 3 ფოტოს ატვირთვაა შესაძლებელი",
     errPhotoProcess: "ფოტოს დამუშავება ვერ მოხერხდა. სცადეთ სხვა ფოტო.",
     errVideoMax: "ვიდეო მაქსიმუმ 20MB უნდა იყოს",
     errRequiredFields: "შეავსე ყველა სავალდებულო ველი",
@@ -209,7 +209,7 @@ const COPY: Record<
       "თქვენი შევსებული მონაცემები შენახულია. გთხოვთ თავიდან აირჩიოთ ფოტო და გააგრძელოთ.",
     photosLabel: "ფოტოები *",
     photoMainHint: "დააჭირეთ ფოტოს მთავარად ასარჩევად",
-    uploadRangeTitle: "ატვირთეთ 1–4 ფოტო",
+    uploadRangeTitle: "ატვირთეთ 1–3 ფოტო",
     uploadRangeHint: "დააჭირეთ ან ჩააგდეთ ფაილი (JPG, PNG, WebP)",
     chooseBtn: "არჩევა",
     mainPhotoAria: "მთავარი ფოტო",
@@ -286,7 +286,7 @@ const COPY: Record<
     ],
     errOutsideGeorgia: "Please pick a location within Georgia",
     errImageFilesOnly: "Please select image files (JPG, PNG, WebP)",
-    errMaxPhotos: "You can upload up to 4 photos",
+    errMaxPhotos: "You can upload up to 3 photos",
     errPhotoProcess: "Could not process the photo. Please try another one.",
     errVideoMax: "Video must be 20MB or smaller",
     errRequiredFields: "Please fill in all required fields",
@@ -325,7 +325,7 @@ const COPY: Record<
       "Your draft has been restored. Please re-select your photos and continue.",
     photosLabel: "Photos *",
     photoMainHint: "Click a photo to set it as main",
-    uploadRangeTitle: "Upload 1–4 photos",
+    uploadRangeTitle: "Upload 1–3 photos",
     uploadRangeHint: "Click or drop files here (JPG, PNG, WebP)",
     chooseBtn: "Browse",
     mainPhotoAria: "Main photo",
@@ -402,7 +402,7 @@ const COPY: Record<
     ],
     errOutsideGeorgia: "Отметьте точку на территории Грузии",
     errImageFilesOnly: "Пожалуйста, выберите изображения (JPG, PNG, WebP)",
-    errMaxPhotos: "Можно загрузить максимум 4 фото",
+    errMaxPhotos: "Можно загрузить максимум 3 фото",
     errPhotoProcess: "Не удалось обработать фото. Попробуйте другое.",
     errVideoMax: "Размер видео не должен превышать 20 МБ",
     errRequiredFields: "Заполните все обязательные поля",
@@ -443,7 +443,7 @@ const COPY: Record<
       "Черновик восстановлен. Пожалуйста, заново выберите фото и продолжите.",
     photosLabel: "Фотографии *",
     photoMainHint: "Нажмите на фото, чтобы сделать его главным",
-    uploadRangeTitle: "Загрузите 1–4 фото",
+    uploadRangeTitle: "Загрузите 1–3 фото",
     uploadRangeHint: "Нажмите или перетащите файлы (JPG, PNG, WebP)",
     chooseBtn: "Выбрать",
     mainPhotoAria: "Главное фото",
@@ -878,7 +878,7 @@ export default function CreateListingForm() {
       setError(copy.errImageFilesOnly);
       return;
     }
-    const remainingSlots = Math.max(0, 4 - form.photos.length);
+    const remainingSlots = Math.max(0, 3 - form.photos.length);
     if (remainingSlots <= 0) {
       setError(copy.errMaxPhotos);
       return;
@@ -888,7 +888,7 @@ export default function CreateListingForm() {
     setError(null);
     try {
       const prepared = await Promise.all(toProcess.map((f) => preparePhoto(f)));
-      const nextPhotos = [...form.photos, ...prepared].slice(0, 4);
+      const nextPhotos = [...form.photos, ...prepared].slice(0, 3);
       const hadNone = form.photos.length === 0;
       patch({
         photos: nextPhotos,
@@ -1495,7 +1495,7 @@ export default function CreateListingForm() {
                       <label className="text-xs font-bold text-[var(--ink)] flex items-center gap-1.5">
                         <span>{copy.photosLabel}</span>
                         <span className="font-normal text-[var(--ink-soft)]">
-                          ({form.photos.length}/4)
+                          ({form.photos.length}/3)
                         </span>
                       </label>
                       {form.photos.length > 0 && (
@@ -1593,7 +1593,7 @@ export default function CreateListingForm() {
                           );
                         })}
 
-                        {form.photos.length < 4 && (
+                        {form.photos.length < 3 && (
                           <li>
                             <button
                               type="button"
@@ -2180,7 +2180,7 @@ export default function CreateListingForm() {
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--ink-soft)]">{copy.summaryPhotos}</dt>
               <dd className="font-semibold text-[var(--ink)] tabular-nums">
-                {form.photos.length} / 4
+                {form.photos.length} / 3
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">

@@ -1,11 +1,12 @@
 ﻿import "server-only";
 
-import { mkdirSync, writeFileSync, existsSync } from "fs";
+import { mkdirSync, writeFileSync, existsSync, unlinkSync } from "fs";
 import path from "path";
 import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -135,6 +136,44 @@ export async function storeMediaObject(params: {
 
 export function isR2Enabled(): boolean {
   return r2Configured();
+}
+
+/**
+ * Delete a media object from Cloudflare R2 (or local public/uploads in dev)
+ * given its public URL. Safely ignores unknown/demo URLs.
+ */
+export async function deleteMediaObjectByUrl(url?: string | null): Promise<void> {
+  if (!url || typeof url !== "string") return;
+  const trimmed = url.trim();
+  if (!trimmed) return;
+
+  const publicBase = getR2PublicBaseUrl();
+  if (r2Configured() && publicBase && trimmed.startsWith(`${publicBase}/`)) {
+    const key = trimmed.slice(publicBase.length + 1).replace(/^\/+/, "");
+    if (!key) return;
+    try {
+      await getR2Client().send(
+        new DeleteObjectCommand({
+          Bucket: process.env.R2_BUCKET_NAME!,
+          Key: key,
+        }),
+      );
+    } catch (err) {
+      console.warn("Failed to delete R2 object:", key, err);
+    }
+    return;
+  }
+
+  // Local dev cleanup for /uploads/...
+  if (trimmed.startsWith("/uploads/")) {
+    const filename = path.basename(trimmed);
+    const diskPath = path.join(UPLOADS_DIR, filename);
+    try {
+      if (existsSync(diskPath)) unlinkSync(diskPath);
+    } catch {
+      // ignore local fs errors
+    }
+  }
 }
 
 async function streamToBuffer(

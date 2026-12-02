@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { petListings } from "@/data/listings-data";
 import type { PetListing, ListingTone, AnimalType } from "@/data/listings-types";
 import { isAuthenticatedServer } from "@/lib/adminAuth";
+import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
+import { supabaseAdmin } from "@/lib/supabase";
 import {
   readUserListings,
   deleteUserListing,
@@ -127,6 +130,33 @@ export async function DELETE(request: Request) {
       }
     }
 
+    // Fetch associated media URLs before deletion so we don't leak files in R2
+    let mediaUrls: string[] = [];
+    try {
+      const { data: existing } = await supabaseAdmin
+        .from("listings")
+        .select("photo_urls, photo_icon_url, video_url")
+        .eq("id", id)
+        .single();
+      if (existing) {
+        const set = new Set<string>();
+        if (Array.isArray(existing.photo_urls)) {
+          for (const u of existing.photo_urls) {
+            if (typeof u === "string" && u) set.add(u);
+          }
+        }
+        if (typeof existing.photo_icon_url === "string" && existing.photo_icon_url) {
+          set.add(existing.photo_icon_url);
+        }
+        if (typeof existing.video_url === "string" && existing.video_url) {
+          set.add(existing.video_url);
+        }
+        mediaUrls = Array.from(set);
+      }
+    } catch {
+      // continue with deletion even if lookup fails
+    }
+
     const success = await deleteUserListing(id);
     if (!success) {
       return NextResponse.json(
@@ -134,6 +164,11 @@ export async function DELETE(request: Request) {
         { status: 404 }
       );
     }
+
+    if (mediaUrls.length > 0) {
+      await Promise.allSettled(mediaUrls.map((u) => deleteMediaObjectByUrl(u)));
+    }
+    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
 
     return NextResponse.json({ ok: true, message: "განცხადება წაიშალა" });
   } catch {
@@ -174,6 +209,8 @@ export async function PATCH(request: Request) {
         { status: 404 }
       );
     }
+
+    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
 
     return NextResponse.json({ ok: true, listing: updated });
   } catch {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import PosterModal from "@/components/PosterModal";
+import EditListingModal from "@/components/EditListingModal";
 import { useUserAuth } from "@/lib/userAuthContext";
 import { useI18n, type Locale } from "@/lib/i18n";
 import { supabase, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
@@ -13,17 +14,6 @@ import type { PetListing, ListingTone } from "@/data/listings-types";
 type FeedbackBanner = {
   kind: "success" | "error";
   text: string;
-};
-
-type EditListingFormState = {
-  id: string;
-  tone: ListingTone;
-  name: string;
-  reward: string;
-  contactPhone: string;
-  contactName: string;
-  contactSocial: string;
-  description: string;
 };
 
 function getUserInitials(name?: string, email?: string): string {
@@ -414,9 +404,7 @@ export default function MyListingsPage() {
   // Modals & Action states
   const [selectedPosterListing, setSelectedPosterListing] =
     useState<PetListing | null>(null);
-  const [editingListing, setEditingListing] =
-    useState<EditListingFormState | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editingListing, setEditingListing] = useState<PetListing | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
@@ -441,19 +429,17 @@ export default function MyListingsPage() {
     return () => window.clearTimeout(timer);
   }, [feedback]);
 
-  // Escape handler for Edit & Delete modals
+  // Escape handler for Delete modal
   useEffect(() => {
-    if (!editingListing && !deleteConfirmId) return;
+    if (!deleteConfirmId) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isProcessing) {
-        setEditingListing(null);
-        setEditError(null);
         setDeleteConfirmId(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editingListing, deleteConfirmId, isProcessing]);
+  }, [deleteConfirmId, isProcessing]);
 
   // Load user's listings
   useEffect(() => {
@@ -648,100 +634,9 @@ export default function MyListingsPage() {
     }
   };
 
-  // Open Quick-Edit modal for a listing
+  // Open Full Edit modal for a listing
   const openEditModal = (item: PetListing) => {
-    setEditError(null);
-    setEditingListing({
-      id: item.id,
-      tone: item.tone,
-      name: item.name === "უცნობი" ? "" : item.name || "",
-      reward: item.reward || "",
-      contactPhone: item.contactPhone || "",
-      contactName: item.contactName || "",
-      contactSocial: item.contactSocial || "",
-      description: item.description || "",
-    });
-  };
-
-  // Save edited listing details
-  const handleSaveListingEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingListing || isProcessing) return;
-
-    const cleanPhone = editingListing.contactPhone.trim();
-    if (cleanPhone.replace(/\D/g, "").length < 9) {
-      setEditError(copy.errInvalidPhone);
-      return;
-    }
-    if (editingListing.tone === "gift" && !editingListing.name.trim()) {
-      setEditError(copy.errPetNameRequired);
-      return;
-    }
-
-    try {
-      setIsProcessing(true);
-      setEditError(null);
-
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session?.access_token) {
-        setEditError(copy.sessionExpired);
-        return;
-      }
-
-      const finalName = editingListing.name.trim() || "უცნობი";
-      const finalReward =
-        editingListing.tone === "lost" ? editingListing.reward.trim() : "";
-      const finalContactName = editingListing.contactName.trim();
-      const finalContactSocial = editingListing.contactSocial.trim();
-      const finalDescription = editingListing.description.trim();
-
-      const res = await fetch("/api/listings/user", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          id: editingListing.id,
-          name: finalName,
-          reward: finalReward,
-          contactPhone: cleanPhone,
-          contactName: finalContactName,
-          contactSocial: finalContactSocial,
-          description: finalDescription,
-        }),
-      });
-
-      if (res.ok) {
-        setListings((prev) =>
-          prev.map((item) =>
-            item.id === editingListing.id
-              ? {
-                  ...item,
-                  name: finalName,
-                  reward: finalReward || undefined,
-                  contactPhone: cleanPhone,
-                  contactName: finalContactName || undefined,
-                  contactSocial: finalContactSocial || undefined,
-                  description: finalDescription || undefined,
-                }
-              : item,
-          ),
-        );
-        setEditingListing(null);
-        showFeedback("success", copy.editSuccess);
-      } else {
-        const json = await res.json().catch(() => null);
-        setEditError(json?.error || copy.editFailed);
-      }
-    } catch {
-      setEditError(copy.networkError);
-    } finally {
-      setIsProcessing(false);
-    }
+    setEditingListing(item);
   };
 
   // Copy public listing link
@@ -2094,225 +1989,19 @@ export default function MyListingsPage() {
         />
       )}
 
-      {/* Quick-Edit Listing Modal */}
+      {/* Full Edit Listing Modal (Details, Photos, Location) */}
       {editingListing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-listing-title"
-          onClick={() => {
-            if (!isProcessing) setEditingListing(null);
+        <EditListingModal
+          listing={editingListing}
+          onClose={() => setEditingListing(null)}
+          onSaved={(updated) => {
+            setListings((prev) =>
+              prev.map((item) => (item.id === updated.id ? updated : item)),
+            );
+            setEditingListing(null);
+            showFeedback("success", copy.editSuccess);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto animate-in fade-in duration-150"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative my-auto w-full max-w-lg rounded-3xl border border-[var(--mist)] bg-white p-6 sm:p-7 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--mist)]/70 pb-4">
-              <div>
-                <h3
-                  id="edit-listing-title"
-                  className="font-display text-lg sm:text-xl font-bold text-[var(--ink)]"
-                >
-                  {t.profile.editModalTitle}
-                </h3>
-                <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-                  {copy.editModalSub}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isProcessing}
-                onClick={() => setEditingListing(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--ink-soft)] hover:bg-[var(--paper)] hover:text-[var(--ink)] transition cursor-pointer"
-                aria-label={t.common.close}
-              >
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveListingEdit} className="mt-5 space-y-4">
-              {editError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
-                  {editError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className={editingListing.tone === "lost" ? "" : "sm:col-span-2"}>
-                  <label
-                    htmlFor="edit-pet-name"
-                    className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                  >
-                    {editingListing.tone === "gift"
-                      ? copy.fieldPetNameRequired
-                      : copy.fieldPetName}
-                  </label>
-                  <input
-                    id="edit-pet-name"
-                    type="text"
-                    maxLength={80}
-                    value={editingListing.name}
-                    onChange={(e) =>
-                      setEditingListing((prev) =>
-                        prev ? { ...prev, name: e.target.value } : prev,
-                      )
-                    }
-                    placeholder={t.common.unknown}
-                    className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                  />
-                </div>
-
-                {editingListing.tone === "lost" && (
-                  <div>
-                    <label
-                      htmlFor="edit-reward"
-                      className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                    >
-                      {copy.fieldReward}
-                    </label>
-                    <input
-                      id="edit-reward"
-                      type="text"
-                      maxLength={80}
-                      value={editingListing.reward}
-                      onChange={(e) =>
-                        setEditingListing((prev) =>
-                          prev ? { ...prev, reward: e.target.value } : prev,
-                        )
-                      }
-                      placeholder={copy.fieldRewardPlaceholder}
-                      className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label
-                    htmlFor="edit-phone"
-                    className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                  >
-                    {copy.fieldPhone}
-                  </label>
-                  <input
-                    id="edit-phone"
-                    type="tel"
-                    inputMode="tel"
-                    required
-                    maxLength={40}
-                    value={editingListing.contactPhone}
-                    onChange={(e) =>
-                      setEditingListing((prev) =>
-                        prev ? { ...prev, contactPhone: e.target.value } : prev,
-                      )
-                    }
-                    placeholder="5XX XX XX XX"
-                    className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="edit-contact-name"
-                    className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                  >
-                    {copy.fieldContactName}
-                  </label>
-                  <input
-                    id="edit-contact-name"
-                    type="text"
-                    maxLength={60}
-                    value={editingListing.contactName}
-                    onChange={(e) =>
-                      setEditingListing((prev) =>
-                        prev ? { ...prev, contactName: e.target.value } : prev,
-                      )
-                    }
-                    placeholder={copy.yourNamePlaceholder}
-                    className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="edit-social"
-                  className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                >
-                  Facebook / Viber / Telegram
-                </label>
-                <input
-                  id="edit-social"
-                  type="text"
-                  maxLength={120}
-                  value={editingListing.contactSocial}
-                  onChange={(e) =>
-                    setEditingListing((prev) =>
-                      prev ? { ...prev, contactSocial: e.target.value } : prev,
-                    )
-                  }
-                  placeholder={copy.fieldSocialPlaceholder}
-                  className="h-10.5 w-full rounded-xl border border-[var(--mist)] bg-white px-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="edit-description"
-                  className="block text-xs font-semibold text-[var(--ink)] mb-1.5"
-                >
-                  {copy.fieldDescription}
-                </label>
-                <textarea
-                  id="edit-description"
-                  rows={3}
-                  maxLength={2000}
-                  value={editingListing.description}
-                  onChange={(e) =>
-                    setEditingListing((prev) =>
-                      prev ? { ...prev, description: e.target.value } : prev,
-                    )
-                  }
-                  placeholder={copy.fieldDescriptionPlaceholder}
-                  className="w-full resize-y rounded-xl border border-[var(--mist)] bg-white p-3.5 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--mist)]/60">
-                <button
-                  type="button"
-                  disabled={isProcessing}
-                  onClick={() => setEditingListing(null)}
-                  className="h-10 rounded-xl border border-[var(--mist)] bg-white hover:bg-[var(--paper)] px-4 text-xs font-semibold text-[var(--ink-soft)] transition cursor-pointer"
-                >
-                  {t.common.cancel}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isProcessing}
-                  className="h-10 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] px-5 text-xs font-semibold text-white shadow-2xs transition disabled:opacity-50 cursor-pointer"
-                >
-                  {isProcessing ? t.common.saving : copy.saveChanges}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        />
       )}
 
       {/* Delete Confirmation Modal */}

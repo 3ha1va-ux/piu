@@ -28,3 +28,7 @@ You are the **Lead Software Architect** for piu.ge. You are NOT an agreeable yes
 ### 4. No Lazy Shortcuts
 - Write complete, robust, type-safe, production-ready code.
 - Never leave placeholders, fake mocks, or unhandled errors.
+
+### 5. Explicit Permission Before Pushing / Deploying
+- **NEVER run `git push` or upload/deploy changes to GitHub without the user's explicit permission.**
+- Whenever changes are ready to be uploaded, ask the user first and wait for their explicit approval before committing/pushing to remote.

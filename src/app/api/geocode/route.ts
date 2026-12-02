@@ -289,5 +289,12 @@ export async function GET(request: Request) {
     /* local suggestions still returned */
   }
 
-  return NextResponse.json({ results: results.slice(0, 10) });
+  return NextResponse.json(
+    { results: results.slice(0, 10) },
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    },
+  );
 }

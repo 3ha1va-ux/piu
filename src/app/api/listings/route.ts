@@ -76,7 +76,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json(result, {
       headers: {
-        "Cache-Control": "no-store",
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
       },
     });
   } catch (err: unknown) {
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
           v.size > 0 &&
           v.size <= MAX_PHOTO_UPLOAD_BYTES,
       )
-      .slice(0, 4);
+      .slice(0, 3);
 
     if (photos.length === 0) {
       return NextResponse.json(

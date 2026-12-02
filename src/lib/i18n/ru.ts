@@ -202,7 +202,7 @@ export const ru: Dictionary = {
     rewardPlaceholder: "Напр.: 200 лари",
     descriptionLabel: "Описание",
     descriptionPlaceholder: "Особые приметы, характер, обстоятельства...",
-    step3Title: "3. Фото (макс. 4) и 1 видео",
+    step3Title: "3. Фото (макс. 3) и 1 видео",
     photoHint: "Фото автоматически сжимаются для быстрой загрузки.",
     uploadPhotos: "Выбрать фото",
     uploading: "Загрузка...",

@@ -6,6 +6,15 @@ import ListingDetailView from "@/components/ListingDetailView";
 import { getListingById } from "@/lib/getListing";
 import { markerCaption } from "@/lib/markerStyles";
 
+// Edge ISR cache: handles viral traffic spikes (1,000+ req/s) at $0 cost.
+// Owner edits/deletions call revalidatePath() to refresh immediately.
+export const revalidate = 60;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
+
 type PageProps = {
   params: Promise<{ id: string }>;
 };

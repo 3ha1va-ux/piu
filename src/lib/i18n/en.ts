@@ -202,7 +202,7 @@ export const en: Dictionary = {
     rewardPlaceholder: "e.g. 200 GEL",
     descriptionLabel: "Description",
     descriptionPlaceholder: "Distinctive features, temperament, circumstances...",
-    step3Title: "3. Photos (max 4) & 1 video",
+    step3Title: "3. Photos (max 3) & 1 video",
     photoHint: "Photos are automatically compressed for fast upload.",
     uploadPhotos: "Choose photos",
     uploading: "Uploading...",
