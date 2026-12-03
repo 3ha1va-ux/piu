@@ -4,8 +4,10 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUserAuth } from "@/lib/userAuthContext";
+import { useFavorites } from "@/lib/favorites";
 import { useI18n } from "@/lib/i18n";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import FavoritesDrawer from "@/components/FavoritesDrawer";
 
 function getUserInitials(name?: string, email?: string): string {
   const source = (name || "").trim();
@@ -25,9 +27,11 @@ function getUserInitials(name?: string, email?: string): string {
 export default function SiteHeader() {
   const pathname = usePathname();
   const { user, openAuthModal, logout } = useUserAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { count: favCount } = useFavorites();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -104,6 +108,39 @@ export default function SiteHeader() {
           <div className="hidden lg:block">
             <LanguageSwitcher compact />
           </div>
+
+          {/* Saved Favorites Button */}
+          <button
+            type="button"
+            onClick={() => setFavoritesOpen(true)}
+            aria-label={
+              locale === "en"
+                ? "Saved listings"
+                : locale === "ru"
+                ? "Избранное"
+                : "შენახული განცხადებები"
+            }
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--mist)] bg-white text-[var(--ink-soft)] hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-500 transition shadow-2xs cursor-pointer"
+          >
+            <svg
+              className="h-4.5 w-4.5"
+              fill={favCount > 0 ? "currentColor" : "none"}
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+              />
+            </svg>
+            {favCount > 0 ? (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                {favCount}
+              </span>
+            ) : null}
+          </button>
 
           {/* Add Listing Button */}
           <Link
@@ -306,6 +343,10 @@ export default function SiteHeader() {
           </div>
         </div>
       )}
+      <FavoritesDrawer
+        open={favoritesOpen}
+        onClose={() => setFavoritesOpen(false)}
+      />
     </header>
   );
 }

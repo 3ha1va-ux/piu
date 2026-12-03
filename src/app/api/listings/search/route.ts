@@ -48,7 +48,10 @@ export async function GET(request: Request) {
 
   const hasQuery = q.length >= 2 || q.replace(/\D/g, "").length >= 3;
   const hasFilter =
-    tones.length > 0 || animals.length > 0 || Boolean(dateFrom || dateTo);
+    tones.length > 0 ||
+    animals.length > 0 ||
+    Boolean(dateFrom || dateTo) ||
+    sort !== "created_desc";
 
   if (!hasQuery && !hasFilter) {
     return NextResponse.json({ total: 0, items: [] });

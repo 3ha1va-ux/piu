@@ -128,6 +128,8 @@ export const ka = {
     sortCreatedAsc: "ატვირთვა: ძველი → ახალი",
     sortEventDesc: "მოვლენის თარიღი: ახალი → ძველი",
     sortEventAsc: "მოვლენის თარიღი: ძველი → ახალი",
+    sortRewardDesc: "ჯილდო: მაღალი → დაბალი",
+    sortRewardAsc: "ჯილდო: დაბალი → მაღალი",
   },
 
   auth: {

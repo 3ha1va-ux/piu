@@ -129,6 +129,8 @@ export const en: Dictionary = {
     sortCreatedAsc: "Posted: oldest → newest",
     sortEventDesc: "Event date: newest → oldest",
     sortEventAsc: "Event date: oldest → newest",
+    sortRewardDesc: "Reward: highest → lowest",
+    sortRewardAsc: "Reward: lowest → highest",
   },
 
   auth: {

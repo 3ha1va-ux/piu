@@ -50,6 +50,8 @@ export default function SearchConsole({
     { value: "created_asc", label: t.search.sortCreatedAsc },
     { value: "event_desc", label: t.search.sortEventDesc },
     { value: "event_asc", label: t.search.sortEventAsc },
+    { value: "reward_desc", label: t.search.sortRewardDesc },
+    { value: "reward_asc", label: t.search.sortRewardAsc },
   ];
   const [q, setQ] = useState("");
   const [tones, setTones] = useState<ListingTone[]>([]);
@@ -74,7 +76,11 @@ export default function SearchConsole({
   const digits = q.replace(/\D/g, "");
   const hasQuery = q.trim().length >= 2 || digits.length >= 3;
   const hasFilter =
-    !isMap && (tones.length > 0 || animals.length > 0 || Boolean(dateFrom || dateTo));
+    !isMap &&
+    (tones.length > 0 ||
+      animals.length > 0 ||
+      Boolean(dateFrom || dateTo) ||
+      sort !== "created_desc");
   const canSearch = hasQuery || hasFilter;
   const placeQuery = q.trim();
   const placesQueryActive = isMap && placeQuery.length >= 2;
@@ -136,7 +142,11 @@ export default function SearchConsole({
     const digitsInner = q.replace(/\D/g, "");
     const hasQueryInner = q.trim().length >= 2 || digitsInner.length >= 3;
     const hasFilterInner =
-      !isMap && (tones.length > 0 || animals.length > 0 || Boolean(dateFrom || dateTo));
+      !isMap &&
+      (tones.length > 0 ||
+        animals.length > 0 ||
+        Boolean(dateFrom || dateTo) ||
+        sort !== "created_desc");
     if (!hasQueryInner && !hasFilterInner) {
       debounceRef.current = setTimeout(() => {
         setItems([]);
@@ -302,12 +312,19 @@ export default function SearchConsole({
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p
-                  className="text-[11px] font-semibold uppercase tracking-wide"
-                  style={{ color: visual.color }}
-                >
-                  {caption(item.animal, item.tone)}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p
+                    className="text-[11px] font-semibold uppercase tracking-wide"
+                    style={{ color: visual.color }}
+                  >
+                    {caption(item.animal, item.tone)}
+                  </p>
+                  {item.reward ? (
+                    <span className="inline-flex items-center rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      {t.detail.reward}: {item.reward}
+                    </span>
+                  ) : null}
+                </div>
                 <p className="truncate font-[family-name:var(--font-display)] text-base font-semibold text-ink">
                   {item.name}
                 </p>
@@ -327,23 +344,23 @@ export default function SearchConsole({
                 <button
                   type="button"
                   onClick={() => handleSelect(item)}
-                  className="flex w-full gap-3 rounded-xl border border-moss/10 bg-white p-2.5 text-left transition hover:border-moss/30 hover:bg-paper"
+                  className="flex w-full gap-3 rounded-xl border border-moss/10 bg-white p-2.5 text-left transition hover:border-moss/30 hover:bg-paper cursor-pointer"
                 >
                   {content}
                 </button>
               ) : (
-                <div className="flex gap-3 rounded-xl border border-moss/10 bg-white p-2.5">
+                <div className="group relative flex gap-3 rounded-xl border border-moss/10 bg-white p-2.5 transition hover:border-moss/35 hover:bg-paper/60 hover:shadow-xs cursor-pointer">
                   {content}
                   <div className="flex shrink-0 flex-col items-end gap-1 self-center">
                     <Link
                       href={`/gancxadeba/${encodeURIComponent(item.id)}`}
-                      className="text-sm font-semibold text-moss hover:text-leaf"
+                      className="text-sm font-semibold text-moss group-hover:text-leaf after:absolute after:inset-0 after:content-['']"
                     >
                       {t.common.more}
                     </Link>
                     <Link
                       href={`/?focus=${encodeURIComponent(item.id)}`}
-                      className="text-xs font-medium text-ink-soft hover:text-ink"
+                      className="relative z-10 rounded-md px-1.5 py-0.5 text-xs font-medium text-ink-soft hover:bg-white hover:text-ink transition"
                     >
                       {t.common.map}
                     </Link>

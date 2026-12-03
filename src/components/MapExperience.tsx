@@ -21,7 +21,9 @@ import SearchConsole, {
   type PlaceSuggestion,
 } from "@/components/SearchConsole";
 import VirtualListingList from "@/components/VirtualListingList";
+import FavoritesDrawer from "@/components/FavoritesDrawer";
 import { ANIMAL_COLORS, TONE_COLORS } from "@/lib/markerStyles";
+import { useFavorites } from "@/lib/favorites";
 import type {
   FocusTarget,
   PlaceTarget,
@@ -257,7 +259,11 @@ function NavIcon({ children }: { children: ReactNode }) {
 
 export default function MapExperience() {
   const { user, openAuthModal, logout } = useUserAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { count: favCount } = useFavorites();
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
+  const favLabel =
+    locale === "en" ? "Saved" : locale === "ru" ? "Избранное" : "შენახული";
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const showAvatarImage = Boolean(
     user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,
@@ -300,8 +306,8 @@ export default function MapExperience() {
   }, [clusters]);
 
   const filtersRestricted =
-    toneFilters.length !== ALL_TONES.length ||
-    animalFilters.length !== ALL_ANIMALS.length;
+    (toneFilters.length > 0 && toneFilters.length < ALL_TONES.length) ||
+    (animalFilters.length > 0 && animalFilters.length < ALL_ANIMALS.length);
 
   const applyFocusListing = useCallback(
     (listing: PetListing, options?: { pan?: boolean }) => {
@@ -637,6 +643,34 @@ export default function MapExperience() {
               />
             </div>
 
+            {/* Desktop Saved Favorites Button (42px height) */}
+            <button
+              type="button"
+              onClick={() => setFavoritesOpen(true)}
+              aria-label={favLabel}
+              title={favLabel}
+              className="relative hidden h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white/95 text-ink-soft shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:border-rose-200 hover:bg-white hover:text-rose-500 cursor-pointer md:inline-flex"
+            >
+              <svg
+                className="h-5 w-5"
+                fill={favCount > 0 ? "currentColor" : "none"}
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                />
+              </svg>
+              {favCount > 0 ? (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white tabular-nums">
+                  {favCount}
+                </span>
+              ) : null}
+            </button>
+
             {/* Primary CTA Button (42px height) */}
             <Link
               href="/gancxadeba"
@@ -953,11 +987,11 @@ export default function MapExperience() {
                   <button
                     type="button"
                     onClick={() => {
-                      setToneFilters([...ALL_TONES]);
-                      setAnimalFilters([...ALL_ANIMALS]);
+                      setToneFilters([]);
+                      setAnimalFilters([]);
                       handleSelect(null);
                     }}
-                    className="flex-1 rounded-xl border border-moss/15 py-3 text-sm font-semibold text-ink-soft"
+                    className="flex-1 rounded-xl border border-moss/15 py-3 text-sm font-semibold text-ink-soft hover:bg-paper transition cursor-pointer"
                   >
                     {t.common.clear}
                   </button>
@@ -1189,24 +1223,35 @@ export default function MapExperience() {
               onClick={() => {
                 setFiltersOpen(false);
                 setMobileMenuOpen(false);
-                setActiveId(null);
-                setPinnedListing(null);
+                setFavoritesOpen(true);
               }}
-              className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold text-moss active:scale-95 touch-manipulation cursor-pointer"
-              aria-label={t.common.backToMap}
+              className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold active:scale-95 touch-manipulation cursor-pointer ${
+                favoritesOpen || favCount > 0 ? "text-rose-500" : "text-ink-soft"
+              }`}
+              aria-label={favLabel}
             >
               <NavIcon>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill={favCount > 0 ? "currentColor" : "none"}
+                >
                   <path
-                    d="M12 21s-7-5.8-7-11a7 7 0 1 1 14 0c0 5.2-7 11-7 11z"
+                    d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
                     stroke="currentColor"
                     strokeWidth="2"
+                    strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  <circle cx="12" cy="10" r="2.4" fill="currentColor" />
                 </svg>
               </NavIcon>
-              {t.nav.map}
+              {favLabel}
+              {favCount > 0 ? (
+                <span className="absolute right-[18%] top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white tabular-nums">
+                  {favCount}
+                </span>
+              ) : null}
             </button>
 
             {user ? (
@@ -1254,6 +1299,10 @@ export default function MapExperience() {
           </div>
         </nav>
       </div>
+      <FavoritesDrawer
+        open={favoritesOpen}
+        onClose={() => setFavoritesOpen(false)}
+      />
     </section>
   );
 }

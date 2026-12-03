@@ -87,6 +87,19 @@ function matchesDateRange(
   return true;
 }
 
+function parseRewardAmount(raw?: string): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/[\s,]+/g, "");
+  const match = cleaned.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const lower = raw.toLowerCase();
+  if (lower.includes("$") || lower.includes("usd")) return num * 2.7;
+  if (lower.includes("€") || lower.includes("eur")) return num * 3.0;
+  return num;
+}
+
 function compareNullable(a: string, b: string, dir: "asc" | "desc"): number {
   if (!a && !b) return 0;
   if (!a) return 1;
@@ -98,6 +111,17 @@ function compareNullable(a: string, b: string, dir: "asc" | "desc"): number {
 function sortListings(items: PetListing[], sort: ListingSort): PetListing[] {
   const copy = [...items];
   copy.sort((a, b) => {
+    if (sort === "reward_desc" || sort === "reward_asc") {
+      const ra = parseRewardAmount(a.reward);
+      const rb = parseRewardAmount(b.reward);
+      if (ra === null && rb === null) {
+        return compareNullable(createdAtKey(a), createdAtKey(b), "desc");
+      }
+      if (ra === null) return 1;
+      if (rb === null) return -1;
+      if (ra !== rb) return sort === "reward_desc" ? rb - ra : ra - rb;
+      return compareNullable(createdAtKey(a), createdAtKey(b), "desc");
+    }
     if (sort === "created_desc" || sort === "created_asc") {
       return compareNullable(
         createdAtKey(a),
@@ -131,7 +155,12 @@ export async function searchListings(params: {
   const dateTo = params.dateTo?.slice(0, 10) || undefined;
   const sort: ListingSort = params.sort ?? "created_desc";
 
-  const pool = [...(await readUserListings()), ...petListings];
+  // Enrich demo dates & rewards BEFORE filtering and sorting so date filters,
+  // date sorting, and reward sorting operate on complete records.
+  const pool = withDemoPhotosList([
+    ...(await readUserListings()),
+    ...petListings,
+  ]);
   const matched = pool.filter((item) => {
     if (tones.length > 0 && !tones.includes(item.tone)) return false;
     if (animals.length > 0 && !animals.includes(item.animal)) return false;
@@ -143,6 +172,6 @@ export async function searchListings(params: {
 
   return {
     total: sorted.length,
-    items: withDemoPhotosList(sorted.slice(0, limit)),
+    items: sorted.slice(0, limit),
   };
 }

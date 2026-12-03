@@ -62,13 +62,17 @@ export type ListingSort =
   | "created_desc"
   | "created_asc"
   | "event_desc"
-  | "event_asc";
+  | "event_asc"
+  | "reward_desc"
+  | "reward_asc";
 
 export const LISTING_SORTS: ListingSort[] = [
   "created_desc",
   "created_asc",
   "event_desc",
   "event_asc",
+  "reward_desc",
+  "reward_asc",
 ];
 
 export type MapBBox = {

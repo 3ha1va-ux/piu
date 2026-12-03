@@ -129,6 +129,8 @@ export const ru: Dictionary = {
     sortCreatedAsc: "Добавлено: старые → новые",
     sortEventDesc: "Дата события: новые → старые",
     sortEventAsc: "Дата события: старые → новые",
+    sortRewardDesc: "Вознаграждение: больше → меньше",
+    sortRewardAsc: "Вознаграждение: меньше → больше",
   },
 
   auth: {
