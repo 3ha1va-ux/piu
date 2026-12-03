@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Image from "next/image";
 import type { PetListing } from "@/data/listings-types";
+import { getListingDisplayId } from "@/lib/listingId";
 import { useI18n, type Locale } from "@/lib/i18n";
 
 interface PosterModalProps {
@@ -265,8 +266,19 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
             </div>
 
             {/* Footer Brand Strip */}
-            <div className="text-center text-xs font-bold tracking-wide text-black/65">
-              {copy.footerTagline}
+            <div className="flex items-center justify-between gap-3 text-xs font-bold tracking-wide text-black/70">
+              <div className="flex items-center gap-2 min-w-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.png"
+                  alt="piu.ge"
+                  className="h-6 w-6 shrink-0 object-contain"
+                />
+                <span>{copy.footerTagline}</span>
+              </div>
+              <span className="shrink-0 tabular-nums font-extrabold text-black">
+                ID {getListingDisplayId(listing.id)}
+              </span>
             </div>
           </div>
         </div>

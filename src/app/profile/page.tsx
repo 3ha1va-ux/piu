@@ -9,6 +9,7 @@ import EditListingModal from "@/components/EditListingModal";
 import { useUserAuth } from "@/lib/userAuthContext";
 import { useI18n, type Locale } from "@/lib/i18n";
 import { supabase, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
+import { getListingDisplayId } from "@/lib/listingId";
 import type { PetListing, ListingTone } from "@/data/listings-types";
 
 type FeedbackBanner = {
@@ -1538,6 +1539,9 @@ export default function MyListingsPage() {
                                     </span>
                                   </span>
                                 )}
+                                <span className="inline-flex items-center rounded-md border border-moss/15 bg-paper px-2 py-0.5 text-[11px] font-semibold text-ink-soft tabular-nums">
+                                  ID {getListingDisplayId(item.id)}
+                                </span>
                               </div>
 
                               {/* Title & Location */}

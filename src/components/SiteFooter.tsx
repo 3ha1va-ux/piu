@@ -14,9 +14,15 @@ export default function SiteFooter() {
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="font-[family-name:var(--font-display)] text-lg font-bold text-[var(--ink)] hover:text-[var(--moss)] transition"
+              className="inline-flex items-center gap-1.5 font-[family-name:var(--font-display)] text-lg font-bold text-[var(--ink)] hover:text-[var(--moss)] transition"
             >
-              piu.ge
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt=""
+                className="h-5 w-5 shrink-0 object-contain"
+              />
+              <span>piu.ge</span>
             </Link>
             <span className="text-[11px] text-[var(--ink-soft)]">
               {t.footer.tagline}

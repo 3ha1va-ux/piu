@@ -10,6 +10,7 @@ import {
   deleteUserListing,
   updateUserListing,
   getListingViews,
+  isDemoListingId,
 } from "@/lib/userListingsStore";
 
 export const runtime = "nodejs";
@@ -120,14 +121,11 @@ export async function DELETE(request: Request) {
     }
 
     // Check if it's a demo listing
-    if (!id.startsWith("u-")) {
-      const isDemo = petListings.some((item) => item.id === id);
-      if (isDemo) {
-        return NextResponse.json(
-          { error: "დემო მონაცემების წაშლა დაბლოკილია" },
-          { status: 400 }
-        );
-      }
+    if (isDemoListingId(id)) {
+      return NextResponse.json(
+        { error: "დემო მონაცემების წაშლა დაბლოკილია" },
+        { status: 400 }
+      );
     }
 
     // Fetch associated media URLs before deletion so we don't leak files in R2
@@ -195,7 +193,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    if (!id.startsWith("u-")) {
+    if (isDemoListingId(id)) {
       return NextResponse.json(
         { error: "დემო მონაცემების რედაქტირება დაბლოკილია" },
         { status: 400 }

@@ -15,12 +15,20 @@ import type {
   PetListing,
 } from "@/data/listings-types";
 import { TONE_LABELS } from "@/lib/markerStyles";
+import { petListings } from "@/data/listings-data";
+import { generateListingSlugId } from "@/lib/listingId";
 import {
   isR2Enabled,
   readJsonFromR2,
   storeMediaObject,
   writeJsonToR2,
 } from "@/lib/mediaStorage";
+
+const DEMO_ID_SET = new Set(petListings.map((item) => item.id));
+
+export function isDemoListingId(id: string): boolean {
+  return DEMO_ID_SET.has(id);
+}
 import {
   supabaseAdmin,
   dbRowToPetListing,
@@ -188,8 +196,12 @@ export async function saveListingVideo(
   return stored.url;
 }
 
-export function newListingId(): string {
-  return `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+export function newListingId(params?: {
+  tone?: ListingTone;
+  animal?: CreateListingPayload["animal"];
+  name?: string;
+}): string {
+  return generateListingSlugId(params);
 }
 
 export async function createUserListing(
@@ -199,7 +211,11 @@ export async function createUserListing(
     photoIconUrl?: string;
     mainPhotoIndex?: number;
   },
-  id = newListingId(),
+  id = newListingId({
+    tone: payload.tone,
+    animal: payload.animal,
+    name: payload.name,
+  }),
   videoUrl?: string,
   userId?: string | null,
 ): Promise<PetListing> {
@@ -363,9 +379,9 @@ function writeViewsMap(map: Record<string, number>) {
 }
 
 export async function incrementListingViews(id: string): Promise<number> {
-  // For real Supabase user listings, read the true DB count first so serverless
-  // cold starts never overwrite accumulated views back to 1.
-  if (id.startsWith("u-")) {
+  // For real Supabase user listings (any non-demo ID), read the true DB count
+  // first so serverless cold starts never overwrite accumulated views back to 1.
+  if (!isDemoListingId(id)) {
     try {
       const { data } = await supabaseAdmin
         .from("listings")

@@ -68,9 +68,15 @@ export default function SiteHeader() {
         {/* Brand */}
         <Link
           href="/"
-          className="font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-[var(--ink)] md:text-2xl hover:opacity-90 transition"
+          className="inline-flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-[var(--ink)] md:text-2xl hover:opacity-90 transition"
         >
-          piu.ge
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.png"
+            alt=""
+            className="h-7 w-7 md:h-8 md:w-8 shrink-0 object-contain"
+          />
+          <span>piu.ge</span>
         </Link>
 
         {/* Desktop Nav */}

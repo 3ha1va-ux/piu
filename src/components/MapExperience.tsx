@@ -619,6 +619,12 @@ export default function MapExperience() {
               <svg className="h-4 w-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt=""
+                className="h-5 w-5 shrink-0 object-contain"
+              />
               <span>piu.ge</span>
             </button>
 
@@ -810,10 +816,16 @@ export default function MapExperience() {
               <button
                 type="button"
                 onClick={resetToHome}
-                className="relative z-40 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-ink transition hover:text-moss cursor-pointer"
+                className="relative z-40 inline-flex items-center gap-2 font-[family-name:var(--font-display)] text-xl font-bold tracking-tight text-ink transition hover:text-moss cursor-pointer"
                 aria-label="piu.ge"
               >
-                piu.ge
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.png"
+                  alt=""
+                  className="h-7 w-7 shrink-0 object-contain"
+                />
+                <span>piu.ge</span>
               </button>
               <LanguageSwitcher compact />
             </div>
@@ -983,6 +995,12 @@ export default function MapExperience() {
               </div>
               <div className="flex items-center justify-between px-5 pb-3 pt-2 border-b border-[var(--mist)]/70">
                 <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/logo.png"
+                    alt=""
+                    className="h-6 w-6 shrink-0 object-contain"
+                  />
                   <span className="font-[family-name:var(--font-display)] text-lg font-bold text-ink">piu.ge</span>
                   <LanguageSwitcher compact />
                 </div>

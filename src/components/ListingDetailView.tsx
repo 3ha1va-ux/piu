@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import PosterModal from "@/components/PosterModal";
 import type { ListingTone, PetListing } from "@/data/listings-types";
+import { getListingDisplayId } from "@/lib/listingId";
 import { toneColor } from "@/lib/markerStyles";
 import { useI18n, type Locale } from "@/lib/i18n";
 
@@ -497,12 +498,17 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
             </span>
           </div>
         )}
-        <p
-          className="text-xs font-semibold uppercase tracking-wide"
-          style={{ color: toneColor(listing.tone) }}
-        >
-          {caption(listing.animal, listing.tone)}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p
+            className="text-xs font-semibold uppercase tracking-wide"
+            style={{ color: toneColor(listing.tone) }}
+          >
+            {caption(listing.animal, listing.tone)}
+          </p>
+          <span className="shrink-0 rounded-md bg-paper px-2 py-0.5 text-[11px] font-semibold text-ink-soft tabular-nums border border-moss/10">
+            ID {getListingDisplayId(listing.id)}
+          </span>
+        </div>
         <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-semibold text-ink md:text-3xl">
           {listing.name}
         </h1>

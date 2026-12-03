@@ -267,7 +267,11 @@ export async function POST(request: Request) {
       hasChip: isTri(chipRaw) ? chipRaw : undefined,
     };
 
-    const listingId = newListingId();
+    const listingId = newListingId({
+      tone: payload.tone,
+      animal: payload.animal,
+      name: payload.name,
+    });
     const savedPhotos = await saveListingPhotos(
       listingId,
       photos,

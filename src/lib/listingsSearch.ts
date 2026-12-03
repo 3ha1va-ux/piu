@@ -8,6 +8,7 @@ import type {
   PetListing,
 } from "@/data/listings-types";
 import { withDemoPhotosList } from "@/lib/demoPhotos";
+import { getListingDisplayId, getListingRawCode } from "@/lib/listingId";
 import { readUserListings } from "@/lib/userListingsStore";
 
 export type { ListingSort };
@@ -37,7 +38,12 @@ function filterDateKey(item: PetListing): string | null {
 
 function matchesQuery(item: PetListing, q: string): boolean {
   if (!q) return true;
-  if (normalize(item.id) === q) return true;
+  const cleanQ = q.replace(/^#/, "");
+  if (normalize(item.id) === q || normalize(item.id) === cleanQ) return true;
+  const rawCode = getListingRawCode(item.id);
+  if (rawCode && (cleanQ === rawCode || normalize(getListingDisplayId(item.id)) === q)) {
+    return true;
+  }
 
   const phoneDigits = digitsOnly(item.contactPhone ?? "");
   const queryDigits = digitsOnly(q);

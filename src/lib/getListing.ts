@@ -4,7 +4,7 @@ import { cache } from "react";
 import { petListings } from "@/data/listings-data";
 import type { PetListing } from "@/data/listings-types";
 import { withDemoPhotos } from "@/lib/demoPhotos";
-import { readUserListings } from "@/lib/userListingsStore";
+import { readUserListings, isDemoListingId } from "@/lib/userListingsStore";
 import {
   supabaseAdmin,
   dbRowToPetListing,
@@ -25,7 +25,7 @@ export const getListingById = cache(
       petListings.find((item) => item.id === id) ??
       null;
 
-    if (!listing && id.startsWith("u-")) {
+    if (!listing && !isDemoListingId(id)) {
       try {
         const { data, error } = await supabaseAdmin
           .from("listings")
