@@ -299,6 +299,9 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           lng={listing.lng}
           animal={listing.animal}
           tone={listing.tone}
+          name={listing.name}
+          place={listing.place}
+          photoUrl={photos[Math.min(Math.max(0, listing.mainPhotoIndex ?? 0), Math.max(0, photos.length - 1))] || listing.photoIconUrl}
         />
         <button
           type="button"
@@ -831,6 +834,9 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               lng={listing.lng}
               animal={listing.animal}
               tone={listing.tone}
+              name={listing.name}
+              place={listing.place}
+              photoUrl={photos[Math.min(Math.max(0, listing.mainPhotoIndex ?? 0), Math.max(0, photos.length - 1))] || listing.photoIconUrl}
               zoom={16}
             />
             {/* Bottom-Right Traditional Collapse / Exit-Fullscreen Button */}
