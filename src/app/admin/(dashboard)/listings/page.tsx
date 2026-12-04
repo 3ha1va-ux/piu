@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { PetListing, ListingTone, AnimalType } from "@/data/listings-types";
+import { getListingDisplayId } from "@/lib/listingId";
+import { listingIconUrl } from "@/lib/listingMedia";
 
-type EnrichedListing = PetListing & { isUserSubmitted: boolean };
+type EnrichedListing = PetListing & {
+  isUserSubmitted: boolean;
+  isHidden: boolean;
+  userId?: string | null;
+};
 
 interface PaginationData {
   page: number;
@@ -14,7 +20,20 @@ interface PaginationData {
   totalPages: number;
 }
 
-export default function AdminListingsPage() {
+interface CountsData {
+  totalAll: number;
+  userCount: number;
+  demoCount: number;
+  hiddenCount: number;
+  hiddenUserCount: number;
+  hiddenDemoCount: number;
+}
+
+function AdminListingsContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const userIdFilter = searchParams.get("userId") || "";
+
   const [items, setItems] = useState<EnrichedListing[]>([]);
   const [pagination, setPagination] = useState<PaginationData>({
     page: 1,
@@ -22,18 +41,31 @@ export default function AdminListingsPage() {
     total: 0,
     totalPages: 1,
   });
-  const [counts, setCounts] = useState({ totalAll: 0, userCount: 0, demoCount: 0 });
+  const [counts, setCounts] = useState<CountsData>({
+    totalAll: 0,
+    userCount: 0,
+    demoCount: 0,
+    hiddenCount: 0,
+    hiddenUserCount: 0,
+    hiddenDemoCount: 0,
+  });
+  const [hideDemoListings, setHideDemoListings] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("all");
+  const [visibilityFilter, setVisibilityFilter] = useState("all");
   const [toneFilter, setToneFilter] = useState<string>("all");
   const [animalFilter, setAnimalFilter] = useState<string>("all");
   const [sortFilter, setSortFilter] = useState<string>("newest");
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
+
+  // Bulk selection
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Editing state
   const [editingItem, setEditingItem] = useState<EnrichedListing | null>(null);
@@ -56,10 +88,12 @@ export default function AdminListingsPage() {
     params.set("page", page.toString());
     params.set("limit", "25");
     if (sourceFilter !== "all") params.set("source", sourceFilter);
+    if (visibilityFilter !== "all") params.set("visibility", visibilityFilter);
     if (toneFilter !== "all") params.set("tone", toneFilter);
     if (animalFilter !== "all") params.set("animal", animalFilter);
     if (sortFilter) params.set("sort", sortFilter);
     if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    if (userIdFilter) params.set("userId", userIdFilter);
 
     fetch(`/api/admin/listings?${params.toString()}`)
       .then((res) => {
@@ -69,8 +103,20 @@ export default function AdminListingsPage() {
       .then((data) => {
         if (!ignore) {
           setItems(data.items || []);
-          setPagination(data.pagination || { page: 1, limit: 25, total: 0, totalPages: 1 });
-          setCounts(data.counts || { totalAll: 0, userCount: 0, demoCount: 0 });
+          setPagination(
+            data.pagination || { page: 1, limit: 25, total: 0, totalPages: 1 },
+          );
+          setCounts(
+            data.counts || {
+              totalAll: 0,
+              userCount: 0,
+              demoCount: 0,
+              hiddenCount: 0,
+              hiddenUserCount: 0,
+              hiddenDemoCount: 0,
+            },
+          );
+          setHideDemoListings(Boolean(data.hideDemoListings));
           setLoading(false);
         }
       })
@@ -84,9 +130,136 @@ export default function AdminListingsPage() {
     return () => {
       ignore = true;
     };
-  }, [page, sourceFilter, toneFilter, animalFilter, sortFilter, searchQuery, reloadKey]);
+  }, [
+    page,
+    sourceFilter,
+    visibilityFilter,
+    toneFilter,
+    animalFilter,
+    sortFilter,
+    searchQuery,
+    userIdFilter,
+    reloadKey,
+  ]);
 
-  // Handle Edit
+  const showToast = (msg: string) => {
+    setActionSuccess(msg);
+    setTimeout(() => setActionSuccess(null), 4000);
+  };
+
+  const triggerReload = () => {
+    setSelectedIds(new Set());
+    setLoading(true);
+    setReloadKey((k) => k + 1);
+  };
+
+  // Selection helpers
+  const allOnPageSelected =
+    items.length > 0 && items.every((item) => selectedIds.has(item.id));
+
+  const toggleSelectAllOnPage = () => {
+    if (allOnPageSelected) {
+      const next = new Set(selectedIds);
+      for (const item of items) next.delete(item.id);
+      setSelectedIds(next);
+    } else {
+      const next = new Set(selectedIds);
+      for (const item of items) next.add(item.id);
+      setSelectedIds(next);
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedIds(next);
+  };
+
+  // Bulk / Scope action caller
+  const runBulkAction = async (payload: {
+    action: "hide" | "unhide" | "resolve" | "delete";
+    scope?: "selected" | "all" | "all_demo" | "all_user";
+    ids?: string[];
+  }) => {
+    if (payload.action === "delete") {
+      const ok = window.confirm(
+        `ნამდვილად წავშალოთ მონიშნული მომხმარებლის განცხადებები? წაშლილი ფოტოები და ვიდეოებიც სამუდამოდ წაიშლება Cloudflare R2-დან.`,
+      );
+      if (!ok) return;
+    }
+    if (payload.scope === "all" && payload.action === "hide") {
+      const ok = window.confirm(
+        "დავმალოთ აბსოლუტურად ყველა განცხადება (3,000 დემო + ყველა მომხმარებლის) საიტიდან? მოგვიანებით ერთი ღილაკით შეძლებთ აღდგენას.",
+      );
+      if (!ok) return;
+    }
+
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/admin/listings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "ოპერაცია ვერ შესრულდა");
+      showToast(data.message || "შესრულდა");
+      triggerReload();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "შეცდომა");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  // Export current page / filtered view to CSV
+  const handleExportCsv = () => {
+    const headers = [
+      "ID",
+      "სახელი",
+      "ცხოველი",
+      "ტიპი",
+      "სტატუსი",
+      "წყარო",
+      "ლოკაცია",
+      "ტელეფონი",
+      "ნახვები",
+      "თარიღი",
+    ];
+    const escapeCsv = (val: unknown) => {
+      const s = String(val ?? "").replace(/"/g, '""');
+      return `"${s}"`;
+    };
+    const rows = items.map((i) =>
+      [
+        i.id,
+        i.name,
+        i.animal,
+        i.tone,
+        i.isHidden ? "დამალული" : i.status || "active",
+        i.isUserSubmitted ? "მომხმარებელი" : "დემო",
+        i.place,
+        i.contactPhone || "",
+        i.views || 0,
+        i.createdAt || "",
+      ]
+        .map(escapeCsv)
+        .join(","),
+    );
+    const bom = "\uFEFF";
+    const blob = new Blob([bom + [headers.join(","), ...rows].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `piu-listings-page-${page}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Single Edit
   const openEditModal = (item: EnrichedListing) => {
     setEditingItem(item);
     setEditForm({
@@ -114,12 +287,9 @@ export default function AdminListingsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "რედაქტირება ვერ მოხერხდა");
-
-      setActionSuccess("განცხადება წარმატებით განახლდა");
       setEditingItem(null);
-      setLoading(true);
-      setReloadKey((k) => k + 1);
-      setTimeout(() => setActionSuccess(null), 3000);
+      showToast("განცხადება წარმატებით განახლდა");
+      triggerReload();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "შეცდომა");
     } finally {
@@ -127,7 +297,7 @@ export default function AdminListingsPage() {
     }
   };
 
-  // Handle Delete
+  // Single Delete
   const handleDelete = async (id: string) => {
     setIsDeleting(true);
     try {
@@ -138,12 +308,9 @@ export default function AdminListingsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "წაშლა ვერ მოხერხდა");
-
-      setActionSuccess("განცხადება წაიშალა");
       setDeleteConfirmId(null);
-      setLoading(true);
-      setReloadKey((k) => k + 1);
-      setTimeout(() => setActionSuccess(null), 3000);
+      showToast("განცხადება სამუდამოდ წაიშალა");
+      triggerReload();
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "შეცდომა");
     } finally {
@@ -152,356 +319,489 @@ export default function AdminListingsPage() {
   };
 
   const toneMeta: Record<string, { label: string; color: string; bg: string }> = {
-    lost: { label: "დაკარგული", color: "text-amber-800", bg: "bg-amber-100" },
+    lost: { label: "დაკარგული", color: "text-red-800", bg: "bg-red-100" },
     found: { label: "ნაპოვნი", color: "text-emerald-800", bg: "bg-emerald-100" },
-    gift: { label: "ჩუქდება", color: "text-blue-800", bg: "bg-blue-100" },
+    gift: { label: "ჩუქდება", color: "text-amber-900", bg: "bg-amber-100" },
   };
 
+  const selectedArray = Array.from(selectedIds);
+
   return (
-    <div className="space-y-6">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5">
+      {/* Header + Quick Global Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)] font-display">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--ink)]">
             განცხადებების მართვა
           </h1>
-          <p className="text-sm text-[var(--ink-soft)] mt-0.5">
-            სულ {counts.totalAll.toLocaleString("ka-GE")} განცხადება (
-            <span className="text-[var(--moss)] font-semibold">{counts.userCount} მომხმარებლის</span>,{" "}
-            {counts.demoCount} დემო)
+          <p className="text-sm text-[var(--ink-soft)] mt-1">
+            სულ {counts.totalAll.toLocaleString()} განცხადება ({counts.userCount} მომხმარებლის,{" "}
+            {counts.demoCount.toLocaleString()} დემო ·{" "}
+            <span className="font-semibold text-amber-800">
+              {counts.hiddenCount.toLocaleString()} დამალული
+            </span>
+            )
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() =>
+              runBulkAction({
+                action: hideDemoListings ? "unhide" : "hide",
+                scope: "all_demo",
+              })
+            }
+            className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition disabled:opacity-50 cursor-pointer ${
+              hideDemoListings
+                ? "border border-[var(--moss)] bg-white text-[var(--moss)] hover:bg-[var(--paper)]"
+                : "bg-[var(--moss)] text-white hover:bg-[var(--leaf)]"
+            }`}
+          >
+            {hideDemoListings
+              ? `დემოების (${counts.demoCount}) გამოჩენა`
+              : `ყველა დემოს (${counts.demoCount}) დამალვა`}
+          </button>
+
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() =>
+              runBulkAction({ action: "hide", scope: "all" })
+            }
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition disabled:opacity-50 cursor-pointer"
+          >
+            ყველას დამალვა
+          </button>
+
+          {counts.hiddenCount > 0 && (
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulkAction({ action: "unhide", scope: "all" })
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition disabled:opacity-50 cursor-pointer"
+            >
+              ყველას გამოჩენა
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={items.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--mist)] bg-white px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--paper)] transition disabled:opacity-50 cursor-pointer"
+          >
+            CSV ექსპორტი
+          </button>
         </div>
       </div>
 
+      {/* User ID Filter Banner */}
+      {userIdFilter && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-900">
+          <span>ნაჩვენებია მხოლოდ არჩეული მომხმარებლის განცხადებები ({userIdFilter.slice(0, 8)}…)</span>
+          <button
+            type="button"
+            onClick={() => router.push("/admin/listings")}
+            className="rounded-lg bg-white px-2.5 py-1 text-blue-800 hover:bg-blue-100 cursor-pointer"
+          >
+            ფილტრის მოხსნა ✕
+          </button>
+        </div>
+      )}
+
       {actionSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2">
-          <svg className="w-5 h-5 text-emerald-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <span>{actionSuccess}</span>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          ✓ {actionSuccess}
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {error}
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[var(--mist)]/70 shadow-xs space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {/* Search Input */}
-          <div className="lg:col-span-1">
-            <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-              ძიება
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="სახელი, ქალაქი, ტელეფონი..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setLoading(true);
-                  setPage(1);
-                }}
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none"
-              />
-              <svg
-                className="w-4 h-4 text-[var(--ink-soft)] absolute left-3 top-2.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </div>
-          </div>
+      {/* Filter Bar */}
+      <div className="rounded-2xl border border-[var(--mist)] bg-white p-4 shadow-2xs grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setPage(1);
+          }}
+          placeholder="ძებნა (სახელი, ID, ტელეფონი)..."
+          className="h-9 rounded-xl border border-[var(--mist)] bg-[var(--paper)]/40 px-3 text-xs sm:text-sm outline-none focus:border-[var(--moss)] focus:bg-white"
+        />
 
-          {/* Source Filter */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-              წყარო
-            </label>
-            <select
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value);
-                setLoading(true);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white text-[var(--ink)]"
-            >
-              <option value="all">ყველა ({counts.totalAll})</option>
-              <option value="user">მომხმარებლის ({counts.userCount})</option>
-              <option value="demo">დემო მონაცემები ({counts.demoCount})</option>
-            </select>
-          </div>
+        <select
+          value={sourceFilter}
+          onChange={(e) => {
+            setSourceFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-xs sm:text-sm outline-none focus:border-[var(--moss)]"
+        >
+          <option value="all">ყველა წყარო ({counts.totalAll})</option>
+          <option value="user">მომხმარებლის ({counts.userCount})</option>
+          <option value="demo">დემო ({counts.demoCount})</option>
+        </select>
 
-          {/* Tone Filter */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-              სტატუსი / ტიპი
-            </label>
-            <select
-              value={toneFilter}
-              onChange={(e) => {
-                setToneFilter(e.target.value);
-                setLoading(true);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white text-[var(--ink)]"
-            >
-              <option value="all">ყველა სტატუსი</option>
-              <option value="lost">დაკარგული</option>
-              <option value="found">ნაპოვნი</option>
-              <option value="gift">ჩუქდება</option>
-            </select>
-          </div>
+        <select
+          value={visibilityFilter}
+          onChange={(e) => {
+            setVisibilityFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-xs sm:text-sm outline-none focus:border-[var(--moss)]"
+        >
+          <option value="all">ყველა ხილვადობა</option>
+          <option value="visible">მხოლოდ ხილული (აქტიური)</option>
+          <option value="hidden">დამალული ({counts.hiddenCount})</option>
+          <option value="resolved">დასრულებული</option>
+        </select>
 
-          {/* Animal Filter */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-              ცხოველი
-            </label>
-            <select
-              value={animalFilter}
-              onChange={(e) => {
-                setAnimalFilter(e.target.value);
-                setLoading(true);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white text-[var(--ink)]"
-            >
-              <option value="all">ყველა ცხოველი</option>
-              <option value="ძაღლი">ძაღლი</option>
-              <option value="კატა">კატა</option>
-            </select>
-          </div>
+        <select
+          value={toneFilter}
+          onChange={(e) => {
+            setToneFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-xs sm:text-sm outline-none focus:border-[var(--moss)]"
+        >
+          <option value="all">ყველა ტიპი</option>
+          <option value="lost">დაკარგული</option>
+          <option value="found">ნაპოვნი</option>
+          <option value="gift">ჩუქდება</option>
+        </select>
 
-          {/* Sort Filter */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-              სორტირება
-            </label>
-            <select
-              value={sortFilter}
-              onChange={(e) => {
-                setSortFilter(e.target.value);
-                setLoading(true);
-                setPage(1);
-              }}
-              className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white text-[var(--ink)] font-medium"
-            >
-              <option value="newest">🕒 უახლესი პირველად</option>
-              <option value="oldest">🕒 უძველესი პირველად</option>
-              <option value="views_desc">🔥 ყველაზე ნახვადი (ტოპი)</option>
-              <option value="views_asc">👁️ ნაკლებად ნახვადი</option>
-              <option value="reward">🎁 ჯილდოიანი</option>
-            </select>
-          </div>
-        </div>
+        <select
+          value={animalFilter}
+          onChange={(e) => {
+            setAnimalFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-xs sm:text-sm outline-none focus:border-[var(--moss)]"
+        >
+          <option value="all">ყველა ცხოველი</option>
+          <option value="ძაღლი">ძაღლი</option>
+          <option value="კატა">კატა</option>
+        </select>
+
+        <select
+          value={sortFilter}
+          onChange={(e) => {
+            setSortFilter(e.target.value);
+            setPage(1);
+          }}
+          className="h-9 rounded-xl border border-[var(--mist)] bg-white px-2.5 text-xs sm:text-sm outline-none focus:border-[var(--moss)]"
+        >
+          <option value="newest">უახლესი პირველად</option>
+          <option value="oldest">უძველესი პირველად</option>
+          <option value="views_desc">მეტი ნახვა</option>
+          <option value="reward">ჯილდოიანი პირველად</option>
+        </select>
       </div>
 
-      {/* Listings Table Card */}
-      <div className="bg-white rounded-2xl border border-[var(--mist)]/70 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="py-16 text-center text-[var(--ink-soft)] text-sm flex flex-col items-center justify-center gap-2">
-            <svg className="animate-spin h-6 w-6 text-[var(--moss)]" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-            <span>განცხადებები იტვირთება...</span>
+      {/* Sticky Bulk Action Bar */}
+      {selectedArray.length > 0 && (
+        <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--moss)]/30 bg-[#14201c] px-4 py-3 text-white shadow-xl">
+          <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold">
+            <span className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-emerald-500 px-2 text-xs font-bold text-white tabular-nums">
+              {selectedArray.length}
+            </span>
+            <span>მონიშნული განცხადება</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="text-xs font-normal text-white/70 hover:text-white underline cursor-pointer"
+            >
+              მონიშვნის მოხსნა
+            </button>
           </div>
-        ) : items.length === 0 ? (
-          <div className="py-16 text-center text-[var(--ink-soft)] text-sm">
-            განცხადებები ვერ მოიძებნა არჩეული ფილტრებით
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulkAction({ action: "hide", ids: selectedArray })
+              }
+              className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-amber-400 transition disabled:opacity-50 cursor-pointer"
+            >
+              დამალვა
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulkAction({ action: "unhide", ids: selectedArray })
+              }
+              className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-400 transition disabled:opacity-50 cursor-pointer"
+            >
+              გამოჩენა
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulkAction({ action: "resolve", ids: selectedArray })
+              }
+              className="rounded-lg bg-blue-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-400 transition disabled:opacity-50 cursor-pointer"
+            >
+              დასრულებული
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() =>
+                runBulkAction({ action: "delete", ids: selectedArray })
+              }
+              className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-500 transition disabled:opacity-50 cursor-pointer"
+            >
+              წაშლა
+            </button>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[var(--paper)]/60 text-[var(--ink-soft)] text-xs border-b border-[var(--mist)]">
+        </div>
+      )}
+
+      {/* Listings Table */}
+      <div className="overflow-hidden rounded-2xl border border-[var(--mist)] bg-white shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--mist)] bg-[var(--paper)]/70 text-xs font-semibold uppercase text-[var(--ink-soft)]">
+              <tr>
+                <th className="w-10 px-3 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allOnPageSelected}
+                    onChange={toggleSelectAllOnPage}
+                    aria-label="ყველას მონიშვნა ამ გვერდზე"
+                    className="h-4 w-4 rounded border-[var(--mist)] accent-[var(--moss)] cursor-pointer"
+                  />
+                </th>
+                <th className="px-3 py-3">სურათი</th>
+                <th className="px-3 py-3">სახელი / ID</th>
+                <th className="px-3 py-3">სტატუსი</th>
+                <th className="px-3 py-3">ხილვადობა</th>
+                <th className="px-3 py-3">წყარო</th>
+                <th className="px-3 py-3">ლოკაცია / კონტაქტი</th>
+                <th className="px-3 py-3 text-right">მოქმედება</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--mist)]/60">
+              {loading ? (
                 <tr>
-                  <th className="py-3 px-4 font-medium">სურათი</th>
-                  <th className="py-3 px-4 font-medium">სახელი / ჯიში</th>
-                  <th className="py-3 px-4 font-medium">სტატუსი</th>
-                  <th className="py-3 px-4 font-medium text-center">👁️ ნახვები</th>
-                  <th className="py-3 px-4 font-medium">წყარო</th>
-                  <th className="py-3 px-4 font-medium">ლოკაცია</th>
-                  <th className="py-3 px-4 font-medium">კონტაქტი</th>
-                  <th className="py-3 px-4 font-medium text-right">მოქმედება</th>
+                  <td colSpan={8} className="px-4 py-10 text-center text-[var(--ink-soft)]">
+                    იტვირთება...
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--mist)]/60">
-                {items.map((item) => {
-                  const meta = toneMeta[item.tone] || {
-                    label: item.tone,
-                    color: "text-gray-800",
-                    bg: "bg-gray-100",
-                  };
-                  const thumb =
-                    item.photoIconUrl ||
-                    (item.photoUrls && item.photoUrls[0]) ||
-                    (item.animal === "ძაღლი" ? "/demo/icons/dog-1.avif" : "/demo/icons/cat-1.avif");
-
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-[var(--ink-soft)]">
+                    განცხადებები არ მოიძებნა
+                  </td>
+                </tr>
+              ) : (
+                items.map((item) => {
+                  const thumb = listingIconUrl(item);
+                  const tm = toneMeta[item.tone] || toneMeta.lost;
+                  const checked = selectedIds.has(item.id);
                   return (
-                    <tr key={item.id} className="hover:bg-[var(--paper)]/40 transition">
-                      {/* Image Thumbnail */}
-                      <td className="py-3 px-4">
-                        <div className="w-10 h-10 rounded-lg overflow-hidden bg-[var(--mist)] flex-shrink-0 relative">
-                          <Image
+                    <tr
+                      key={item.id}
+                      className={`transition hover:bg-[var(--paper)]/35 ${
+                        checked ? "bg-emerald-50/40" : ""
+                      } ${item.isHidden ? "opacity-65" : ""}`}
+                    >
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSelectOne(item.id)}
+                          aria-label={`მონიშვნა ${item.name}`}
+                          className="h-4 w-4 rounded border-[var(--mist)] accent-[var(--moss)] cursor-pointer"
+                        />
+                      </td>
+
+                      <td className="px-3 py-2.5">
+                        {thumb ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
                             src={thumb}
-                            alt={item.name || item.animal}
-                            width={40}
-                            height={40}
-                            className="w-full h-full object-cover"
-                            unoptimized
+                            alt=""
+                            className="h-11 w-11 rounded-xl object-cover bg-[var(--mist)]"
                           />
-                        </div>
-                      </td>
-
-                      {/* Name / Breed / Animal */}
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-[var(--ink)]">
-                          {item.name || "უცნობი"}
-                        </div>
-                        <div className="text-xs text-[var(--ink-soft)]">
-                          {item.animal} {item.breed ? `• ${item.breed}` : ""}
-                        </div>
-                      </td>
-
-                      {/* Status / Tone */}
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${meta.bg} ${meta.color}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </td>
-
-                      {/* Views */}
-                      <td className="py-3 px-4 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--paper)] text-xs font-semibold text-[var(--ink)] border border-[var(--mist)] font-mono">
-                          <svg className="w-3.5 h-3.5 text-[var(--moss)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                          </svg>
-                          <span>{item.views ?? 0}</span>
-                        </span>
-                      </td>
-
-                      {/* Source */}
-                      <td className="py-3 px-4">
-                        {item.isUserSubmitted ? (
-                          <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            მომხმარებელი
-                          </span>
                         ) : (
-                          <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-700">
-                            დემო
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Location */}
-                      <td className="py-3 px-4 text-xs text-[var(--ink-soft)] max-w-[160px] truncate">
-                        {item.place}
-                      </td>
-
-                      {/* Contact */}
-                      <td className="py-3 px-4 text-xs text-[var(--ink-soft)]">
-                        <div>{item.contactPhone || "—"}</div>
-                        {item.contactName && (
-                          <div className="text-[11px] text-[var(--ink-soft)]/80">
-                            {item.contactName}
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--mist)] text-xs font-bold text-[var(--moss)]">
+                            {item.animal.slice(0, 1)}
                           </div>
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                        <Link
-                          href={`/gancxadeba/${item.id}`}
-                          target="_blank"
-                          title="საიტზე ნახვა"
-                          className="inline-flex p-1.5 text-[var(--ink-soft)] hover:text-[var(--moss)] transition rounded-lg hover:bg-[var(--mist)]/30"
+                      <td className="px-3 py-2.5">
+                        <div className="font-semibold text-[var(--ink)]">
+                          {item.name}
+                        </div>
+                        <div className="text-xs text-[var(--ink-soft)]">
+                          {item.animal}
+                          {item.breed ? ` · ${item.breed}` : ""} ·{" "}
+                          <span className="tabular-nums font-medium">
+                            {getListingDisplayId(item.id)}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-semibold ${tm.bg} ${tm.color}`}
                         >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                          </svg>
-                        </Link>
+                          {tm.label}
+                        </span>
+                        <div className="mt-0.5 text-[11px] text-[var(--ink-soft)] tabular-nums">
+                          👁 {item.views || 0}
+                        </div>
+                      </td>
 
-                        {/* Edit button (enabled only for user listings) */}
-                        {item.isUserSubmitted && (
-                          <button
-                            onClick={() => openEditModal(item)}
-                            title="რედაქტირება"
-                            className="inline-flex p-1.5 text-[var(--ink-soft)] hover:text-[var(--lake)] transition rounded-lg hover:bg-[var(--mist)]/30"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                            </svg>
-                          </button>
-                        )}
-
-                        {/* Delete button (enabled only for user listings) */}
-                        {item.isUserSubmitted ? (
-                          <button
-                            onClick={() => setDeleteConfirmId(item.id)}
-                            title="წაშლა"
-                            className="inline-flex p-1.5 text-red-500 hover:text-red-700 transition rounded-lg hover:bg-red-50"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
+                      <td className="px-3 py-2.5">
+                        {item.isHidden ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-200 px-2 py-0.5 text-xs font-semibold text-neutral-700">
+                            დამალული
+                          </span>
+                        ) : item.status === "resolved" || item.status === "adopted" ? (
+                          <span className="inline-flex rounded-lg bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                            დასრულებული
+                          </span>
                         ) : (
-                          <span
-                            title="დემო მონაცემები დაცულია წაშლისგან"
-                            className="inline-flex p-1.5 text-gray-300 cursor-not-allowed"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
+                          <span className="inline-flex rounded-lg bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                            ხილული
                           </span>
                         )}
                       </td>
+
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-flex rounded-lg px-2 py-0.5 text-xs font-semibold ${
+                            item.isUserSubmitted
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-neutral-100 text-neutral-600"
+                          }`}
+                        >
+                          {item.isUserSubmitted ? "მომხმარებელი" : "დემო"}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-2.5 text-xs text-[var(--ink-soft)] max-w-[200px]">
+                        <div className="truncate font-medium text-[var(--ink)]">
+                          {item.place}
+                        </div>
+                        <div className="truncate">
+                          {item.contactPhone || "—"}
+                          {item.contactName ? ` · ${item.contactName}` : ""}
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-2.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {!item.isHidden && (
+                            <Link
+                              href={`/gancxadeba/${encodeURIComponent(item.id)}`}
+                              target="_blank"
+                              title="საიტზე ნახვა"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-soft)] hover:bg-[var(--paper)] hover:text-[var(--ink)] transition"
+                            >
+                              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                            </Link>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={bulkBusy || (!item.isUserSubmitted && hideDemoListings)}
+                            onClick={() =>
+                              runBulkAction({
+                                action: item.isHidden ? "unhide" : "hide",
+                                ids: [item.id],
+                              })
+                            }
+                            title={
+                              !item.isUserSubmitted && hideDemoListings
+                                ? "ყველა დემო დამალულია — ჯერ ჩართეთ დემოები ზემოდან"
+                                : item.isHidden
+                                ? "გამოჩენა"
+                                : "დამალვა"
+                            }
+                            className={`inline-flex h-8 items-center justify-center rounded-lg px-2 text-xs font-semibold transition disabled:opacity-40 cursor-pointer ${
+                              item.isHidden
+                                ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            }`}
+                          >
+                            {item.isHidden ? "გამოჩენა" : "დამალვა"}
+                          </button>
+
+                          {item.isUserSubmitted && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                title="რედაქტირება"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-soft)] hover:bg-[var(--paper)] hover:text-[var(--ink)] transition cursor-pointer"
+                              >
+                                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteConfirmId(item.id)}
+                                title="წაშლა"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 hover:text-red-700 transition cursor-pointer"
+                              >
+                                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
 
-        {/* Pagination Footer */}
-        <div className="bg-[var(--paper)]/40 px-4 py-3 border-t border-[var(--mist)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--ink-soft)]">
-          <div>
-            ნაჩვენებია {items.length} სულ {pagination.total.toLocaleString("ka-GE")} განცხადებიდან (გვერდი {pagination.page} / {pagination.totalPages})
-          </div>
+        {/* Pagination */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--mist)] px-4 py-3 text-xs text-[var(--ink-soft)]">
+          <span>
+            გვერდი {pagination.page} / {pagination.totalPages} (სულ{" "}
+            {pagination.total.toLocaleString()})
+          </span>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => {
-                setLoading(true);
-                setPage((p) => Math.max(1, p - 1));
-              }}
-              disabled={pagination.page <= 1 || loading}
-              className="px-3 py-1.5 rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--mist)]/30 disabled:opacity-40 transition font-medium"
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-[var(--mist)] bg-white px-3 py-1.5 font-semibold text-[var(--ink)] hover:bg-[var(--paper)] disabled:opacity-40 cursor-pointer"
             >
               ← წინა
             </button>
-            <span className="font-semibold px-1">
-              {pagination.page} / {pagination.totalPages}
-            </span>
             <button
-              onClick={() => {
-                setLoading(true);
-                setPage((p) => Math.min(pagination.totalPages, p + 1));
-              }}
-              disabled={pagination.page >= pagination.totalPages || loading}
-              className="px-3 py-1.5 rounded-lg border border-[var(--mist)] bg-white hover:bg-[var(--mist)]/30 disabled:opacity-40 transition font-medium"
+              type="button"
+              disabled={page >= pagination.totalPages}
+              onClick={() =>
+                setPage((p) => Math.min(pagination.totalPages, p + 1))
+              }
+              className="rounded-lg border border-[var(--mist)] bg-white px-3 py-1.5 font-semibold text-[var(--ink)] hover:bg-[var(--paper)] disabled:opacity-40 cursor-pointer"
             >
               შემდეგი →
             </button>
@@ -509,114 +809,81 @@ export default function AdminListingsPage() {
         </div>
       </div>
 
-      {/* Edit Modal */}
+      {/* Quick Edit Modal */}
       {editingItem && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[var(--mist)]">
-            <div className="flex justify-between items-center pb-4 mb-4 border-b border-[var(--mist)]">
-              <h3 className="font-bold text-lg font-display text-[var(--ink)]">
-                განცხადების რედაქტირება (#{editingItem.id})
-              </h3>
-              <button
-                onClick={() => setEditingItem(null)}
-                className="text-[var(--ink-soft)] hover:text-[var(--ink)] text-xl leading-none"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={saveEdit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-                    სახელი
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.name}
-                    onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-                    ცხოველი
-                  </label>
-                  <select
-                    value={editForm.animal}
-                    onChange={(e) => setEditForm({ ...editForm, animal: e.target.value as AnimalType })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white"
-                  >
-                    <option value="ძაღლი">ძაღლი</option>
-                    <option value="კატა">კატა</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-                    სტატუსი / ტიპი
-                  </label>
-                  <select
-                    value={editForm.tone}
-                    onChange={(e) => setEditForm({ ...editForm, tone: e.target.value as ListingTone })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none bg-white"
-                  >
-                    <option value="lost">დაკარგული</option>
-                    <option value="found">ნაპოვნი</option>
-                    <option value="gift">ჩუქდება</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
-                    ტელეფონი
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.contactPhone}
-                    onChange={(e) => setEditForm({ ...editForm, contactPhone: e.target.value })}
-                    className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none"
-                  />
-                </div>
-              </div>
-
+        <div
+          onClick={() => setEditingItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4"
+          >
+            <h2 className="font-display text-lg font-bold text-[var(--ink)]">
+              განცხადების რედაქტირება
+            </h2>
+            <form onSubmit={saveEdit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
+                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
+                  სახელი
+                </label>
+                <input
+                  value={editForm.name}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, name: e.target.value })
+                  }
+                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
                   ლოკაცია
                 </label>
                 <input
-                  type="text"
                   value={editForm.place}
-                  onChange={(e) => setEditForm({ ...editForm, place: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none"
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, place: e.target.value })
+                  }
+                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-[var(--ink-soft)] mb-1">
+                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
+                  ტელეფონი
+                </label>
+                <input
+                  value={editForm.contactPhone}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, contactPhone: e.target.value })
+                  }
+                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
                   აღწერა
                 </label>
                 <textarea
                   rows={3}
                   value={editForm.description}
-                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] outline-none"
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, description: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-[var(--mist)] p-3 text-sm"
                 />
               </div>
-
-              <div className="flex justify-end gap-2 pt-4 border-t border-[var(--mist)]">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingItem(null)}
-                  className="px-4 py-2 text-sm rounded-xl border border-[var(--mist)] hover:bg-[var(--paper)] transition"
+                  className="rounded-xl border border-[var(--mist)] px-4 py-2 text-xs font-semibold cursor-pointer"
                 >
                   გაუქმება
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 text-sm font-medium bg-[var(--moss)] hover:bg-[var(--leaf)] text-white rounded-xl transition disabled:opacity-50"
+                  className="rounded-xl bg-[var(--moss)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--leaf)] disabled:opacity-50 cursor-pointer"
                 >
                   {isSaving ? "ინახება..." : "შენახვა"}
                 </button>
@@ -626,21 +893,27 @@ export default function AdminListingsPage() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Single Delete Confirm Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-red-100">
-            <h3 className="font-bold text-lg font-display text-[var(--ink)] mb-2">
+        <div
+          onClick={() => setDeleteConfirmId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl space-y-4"
+          >
+            <h2 className="font-display text-lg font-bold text-red-700">
               განცხადების წაშლა
-            </h3>
-            <p className="text-sm text-[var(--ink-soft)] mb-5">
-              დარწმუნებული ხართ რომ გსურთ ამ განცხადების (#{deleteConfirmId}) სამუდამოდ წაშლა?
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--ink-soft)]">
+              დარწმუნებული ხართ? განცხადება და მისი ფოტო/ვიდეო სამუდამოდ წაიშლება ბაზიდან და Cloudflare R2-დან.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteConfirmId(null)}
-                className="px-4 py-2 text-sm rounded-xl border border-[var(--mist)] hover:bg-[var(--paper)] transition"
+                className="rounded-xl border border-[var(--mist)] px-4 py-2 text-xs font-semibold cursor-pointer"
               >
                 გაუქმება
               </button>
@@ -648,14 +921,28 @@ export default function AdminListingsPage() {
                 type="button"
                 disabled={isDeleting}
                 onClick={() => handleDelete(deleteConfirmId)}
-                className="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-xl transition disabled:opacity-50"
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
               >
-                {isDeleting ? "იშლება..." : "დიახ, წაშლა"}
+                {isDeleting ? "იშლება..." : "წაშლა"}
               </button>
             </div>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminListingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-[var(--mist)] bg-white p-8 text-center text-sm text-[var(--ink-soft)]">
+          იტვირთება...
+        </div>
+      }
+    >
+      <AdminListingsContent />
+    </Suspense>
   );
 }

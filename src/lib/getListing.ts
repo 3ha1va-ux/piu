@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { petListings } from "@/data/listings-data";
 import type { PetListing } from "@/data/listings-types";
+import { getAdminConfig, isDemoListingHidden } from "@/lib/adminConfigStore";
 import { withDemoPhotos } from "@/lib/demoPhotos";
 import { readUserListings, isDemoListingId } from "@/lib/userListingsStore";
 import {
@@ -13,19 +14,27 @@ import {
 
 /**
  * Memoized per-request so generateMetadata() + ListingDetailPage() only perform
- * a single lookup. Falls back to direct Supabase row lookup for user listings
- * so resolved/adopted listings show their celebration banner instead of 404,
- * and brand-new listings work immediately on any serverless container.
+ * a single lookup. Respects admin visibility controls (hidden demo & hidden
+ * user listings return null/404 publicly), while resolved/adopted listings
+ * continue showing their celebration banner.
  */
 export const getListingById = cache(
   async (id: string): Promise<PetListing | null> => {
-    const users = await readUserListings();
-    let listing: PetListing | null =
-      users.find((item) => item.id === id) ??
-      petListings.find((item) => item.id === id) ??
-      null;
+    const [users, adminConfig] = await Promise.all([
+      readUserListings(),
+      getAdminConfig(),
+    ]);
 
-    if (!listing && !isDemoListingId(id)) {
+    if (isDemoListingId(id)) {
+      if (isDemoListingHidden(id, adminConfig)) return null;
+      const demo = petListings.find((item) => item.id === id) ?? null;
+      return demo ? withDemoPhotos(demo) : null;
+    }
+
+    let listing: PetListing | null =
+      users.find((item) => item.id === id) ?? null;
+
+    if (!listing) {
       try {
         const { data, error } = await supabaseAdmin
           .from("listings")
@@ -40,6 +49,7 @@ export const getListingById = cache(
       }
     }
 
-    return listing ? withDemoPhotos(listing) : null;
+    if (!listing || listing.status === "hidden") return null;
+    return withDemoPhotos(listing);
   },
 );

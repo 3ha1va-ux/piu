@@ -3,17 +3,69 @@ import { revalidatePath } from "next/cache";
 import { petListings } from "@/data/listings-data";
 import type { PetListing, ListingTone, AnimalType } from "@/data/listings-types";
 import { isAuthenticatedServer } from "@/lib/adminAuth";
+import {
+  getAdminConfig,
+  isDemoListingHidden,
+  updateAdminConfig,
+} from "@/lib/adminConfigStore";
 import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
-import { supabaseAdmin } from "@/lib/supabase";
+import {
+  supabaseAdmin,
+  dbRowToPetListing,
+  type DbListingRow,
+} from "@/lib/supabase";
 import {
   readUserListings,
   deleteUserListing,
   updateUserListing,
   getListingViews,
   isDemoListingId,
+  invalidateUserListingsCache,
 } from "@/lib/userListingsStore";
 
 export const runtime = "nodejs";
+
+type AdminListingItem = PetListing & {
+  isUserSubmitted: boolean;
+  isHidden: boolean;
+  userId?: string | null;
+  views: number;
+};
+
+async function fetchAllUserListingsFromDb(): Promise<
+  Array<PetListing & { userId?: string | null }>
+> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("listings")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (!error && Array.isArray(data)) {
+      return (data as DbListingRow[]).map((row) => ({
+        ...dbRowToPetListing(row),
+        userId: row.user_id,
+      }));
+    }
+  } catch (err) {
+    console.warn("Admin DB fetch fallback:", err);
+  }
+  return (await readUserListings()).map((item) => ({ ...item, userId: null }));
+}
+
+function revalidatePublicRoutes(ids?: string[]) {
+  try {
+    revalidatePath("/");
+    revalidatePath("/dzieba");
+    revalidatePath("/sitemap.xml");
+    if (ids) {
+      for (const id of ids.slice(0, 50)) {
+        revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+      }
+    }
+  } catch {
+    // ignore revalidation errors in edge cases
+  }
+}
 
 export async function GET(request: Request) {
   const isAuth = await isAuthenticatedServer();
@@ -23,39 +75,71 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-  const limit = Math.min(100, Math.max(10, parseInt(searchParams.get("limit") || "25", 10)));
+  const limit = Math.min(
+    100,
+    Math.max(10, parseInt(searchParams.get("limit") || "25", 10)),
+  );
   const source = searchParams.get("source") || "all"; // all | user | demo
+  const visibility = searchParams.get("visibility") || "all"; // all | visible | hidden | resolved
+  const userIdFilter = (searchParams.get("userId") || "").trim();
   const q = (searchParams.get("q") || "").toLowerCase().trim();
   const tone = searchParams.get("tone") as ListingTone | null;
   const animal = searchParams.get("animal") as AnimalType | null;
-  const sort = searchParams.get("sort") || "newest"; // newest | oldest | views_desc | views_asc | reward
+  const sort = searchParams.get("sort") || "newest";
 
-  const userItems = await readUserListings();
+  const [userItems, adminConfig] = await Promise.all([
+    fetchAllUserListingsFromDb(),
+    getAdminConfig(true),
+  ]);
   const demoItems = petListings;
 
-  type EnrichedListing = PetListing & { isUserSubmitted: boolean; views: number };
-
-  const enrich = (item: PetListing, isUserSubmitted: boolean): EnrichedListing => ({
+  const enrichUser = (
+    item: PetListing & { userId?: string | null },
+  ): AdminListingItem => ({
     ...item,
-    isUserSubmitted,
+    isUserSubmitted: true,
+    isHidden: item.status === "hidden",
+    userId: item.userId ?? null,
+    views: item.views || getListingViews(item.id) || 0,
+  });
+
+  const enrichDemo = (item: PetListing): AdminListingItem => ({
+    ...item,
+    isUserSubmitted: false,
+    isHidden: isDemoListingHidden(item.id, adminConfig),
+    userId: null,
     views: getListingViews(item.id) || item.views || 0,
   });
 
-  let combined: EnrichedListing[] = [];
+  const allEnrichedUsers = userItems.map(enrichUser);
+  const allEnrichedDemos = demoItems.map(enrichDemo);
 
-  if (source === "user") {
-    combined = userItems.map((item) => enrich(item, true));
+  let combined: AdminListingItem[] = [];
+  if (source === "user" || userIdFilter) {
+    combined = allEnrichedUsers;
   } else if (source === "demo") {
-    combined = demoItems.map((item) => enrich(item, false));
+    combined = allEnrichedDemos;
   } else {
-    // User items first, then demo items
-    combined = [
-      ...userItems.map((item) => enrich(item, true)),
-      ...demoItems.map((item) => enrich(item, false)),
-    ];
+    combined = [...allEnrichedUsers, ...allEnrichedDemos];
   }
 
-  // Filter
+  if (userIdFilter) {
+    combined = combined.filter((item) => item.userId === userIdFilter);
+  }
+  if (visibility === "hidden") {
+    combined = combined.filter((item) => item.isHidden);
+  } else if (visibility === "visible") {
+    combined = combined.filter(
+      (item) =>
+        !item.isHidden &&
+        item.status !== "resolved" &&
+        item.status !== "adopted",
+    );
+  } else if (visibility === "resolved") {
+    combined = combined.filter(
+      (item) => item.status === "resolved" || item.status === "adopted",
+    );
+  }
   if (tone) {
     combined = combined.filter((item) => item.tone === tone);
   }
@@ -73,24 +157,35 @@ export async function GET(request: Request) {
     });
   }
 
-  // Sorting
   if (sort === "views_desc") {
     combined.sort((a, b) => (b.views || 0) - (a.views || 0));
   } else if (sort === "views_asc") {
     combined.sort((a, b) => (a.views || 0) - (b.views || 0));
   } else if (sort === "oldest") {
-    combined.sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+    combined.sort(
+      (a, b) =>
+        new Date(a.createdAt || 0).getTime() -
+        new Date(b.createdAt || 0).getTime(),
+    );
   } else if (sort === "reward") {
     combined.sort((a, b) => (b.reward ? 1 : 0) - (a.reward ? 1 : 0));
   } else {
-    // Default newest
-    combined.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    combined.sort(
+      (a, b) =>
+        new Date(b.createdAt || 0).getTime() -
+        new Date(a.createdAt || 0).getTime(),
+    );
   }
 
   const total = combined.length;
   const totalPages = Math.ceil(total / limit) || 1;
   const startIndex = (page - 1) * limit;
   const items = combined.slice(startIndex, startIndex + limit);
+
+  const hiddenUserCount = allEnrichedUsers.filter((i) => i.isHidden).length;
+  const hiddenDemoCount = adminConfig.hideDemoListings
+    ? demoItems.length
+    : adminConfig.hiddenDemoIds.length;
 
   return NextResponse.json({
     items,
@@ -104,8 +199,285 @@ export async function GET(request: Request) {
       totalAll: userItems.length + demoItems.length,
       userCount: userItems.length,
       demoCount: demoItems.length,
+      hiddenCount: hiddenUserCount + hiddenDemoCount,
+      hiddenUserCount,
+      hiddenDemoCount,
     },
+    hideDemoListings: adminConfig.hideDemoListings,
   });
+}
+
+/**
+ * POST /api/admin/listings — Bulk actions:
+ * - action: "hide" | "unhide" | "resolve" | "delete"
+ * - scope?: "selected" | "all" | "all_demo" | "all_user"
+ * - ids?: string[]
+ */
+export async function POST(request: Request) {
+  const isAuth = await isAuthenticatedServer();
+  if (!isAuth) {
+    return NextResponse.json({ error: "უნებართვო წვდომა" }, { status: 401 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      action?: "hide" | "unhide" | "resolve" | "delete";
+      scope?: "selected" | "all" | "all_demo" | "all_user";
+      ids?: string[];
+    };
+
+    const action = body?.action;
+    const scope = body?.scope || "selected";
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.filter((x): x is string => typeof x === "string" && x.length > 0)
+      : [];
+
+    if (!action || !["hide", "unhide", "resolve", "delete"].includes(action)) {
+      return NextResponse.json({ error: "არასწორი მოქმედება" }, { status: 400 });
+    }
+
+    // 1. Scope: ALL DEMO listings (1-click instant toggle)
+    if (scope === "all_demo") {
+      if (action !== "hide" && action !== "unhide") {
+        return NextResponse.json(
+          { error: "დემო განცხადებებზე დასაშვებია მხოლოდ დამალვა/გამოჩენა" },
+          { status: 400 },
+        );
+      }
+      const hide = action === "hide";
+      await updateAdminConfig(
+        (cfg) => ({
+          ...cfg,
+          hideDemoListings: hide,
+          hiddenDemoIds: hide ? cfg.hiddenDemoIds : [],
+        }),
+        {
+          action: hide ? "დემო განცხადებების დამალვა" : "დემო განცხადებების გამოჩენა",
+          details: hide
+            ? `დაიმალა ყველა (${petListings.length}) დემო განცხადება`
+            : `გამოჩნდა ყველა (${petListings.length}) დემო განცხადება`,
+        },
+      );
+      revalidatePublicRoutes();
+      return NextResponse.json({
+        ok: true,
+        message: hide
+          ? `ყველა (${petListings.length}) დემო განცხადება დაიმალა საიტიდან`
+          : `ყველა (${petListings.length}) დემო განცხადება ისევ გამოჩნდა`,
+      });
+    }
+
+    // 2. Scope: ALL listings on site (both demo + user)
+    if (scope === "all" && (action === "hide" || action === "unhide")) {
+      const hide = action === "hide";
+      const nextStatus = hide ? "hidden" : "active";
+      const targetFilter = hide ? "active" : "hidden";
+
+      await supabaseAdmin
+        .from("listings")
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("status", targetFilter);
+
+      await updateAdminConfig(
+        (cfg) => ({
+          ...cfg,
+          hideDemoListings: hide,
+          hiddenDemoIds: hide ? cfg.hiddenDemoIds : [],
+        }),
+        {
+          action: hide ? "ყველა განცხადების დამალვა" : "ყველა განცხადების გამოჩენა",
+          details: hide
+            ? "დაიმალა ყველა დემო და მომხმარებლის აქტიური განცხადება"
+            : "აღდგა ყველა დამალული დემო და მომხმარებლის განცხადება",
+        },
+      );
+
+      invalidateUserListingsCache();
+      revalidatePublicRoutes();
+      return NextResponse.json({
+        ok: true,
+        message: hide
+          ? "ყველა განცხადება დაიმალა საიტიდან"
+          : "ყველა დამალული განცხადება ისევ გამოჩნდა",
+      });
+    }
+
+    // 3. Scope: ALL USER listings
+    if (scope === "all_user" && (action === "hide" || action === "unhide")) {
+      const hide = action === "hide";
+      const nextStatus = hide ? "hidden" : "active";
+      const targetFilter = hide ? "active" : "hidden";
+
+      await supabaseAdmin
+        .from("listings")
+        .update({ status: nextStatus, updated_at: new Date().toISOString() })
+        .eq("status", targetFilter);
+
+      await updateAdminConfig((cfg) => cfg, {
+        action: hide
+          ? "მომხმარებლების განცხადებების დამალვა"
+          : "მომხმარებლების განცხადებების გამოჩენა",
+        details: hide
+          ? "დაიმალა მომხმარებლების ყველა აქტიური განცხადება"
+          : "გამოჩნდა მომხმარებლების ყველა დამალული განცხადება",
+      });
+
+      invalidateUserListingsCache();
+      revalidatePublicRoutes();
+      return NextResponse.json({
+        ok: true,
+        message: hide
+          ? "მომხმარებლების განცხადებები დაიმალა"
+          : "მომხმარებლების დამალული განცხადებები გამოჩნდა",
+      });
+    }
+
+    // 4. Scope: SELECTED specific IDs
+    if (ids.length === 0) {
+      return NextResponse.json(
+        { error: "აირჩიეთ მინიმუმ ერთი განცხადება" },
+        { status: 400 },
+      );
+    }
+
+    const demoIds = ids.filter((id) => isDemoListingId(id));
+    const userIds = ids.filter((id) => !isDemoListingId(id));
+
+    if (action === "hide" || action === "unhide") {
+      const hide = action === "hide";
+
+      if (userIds.length > 0) {
+        await supabaseAdmin
+          .from("listings")
+          .update({
+            status: hide ? "hidden" : "active",
+            updated_at: new Date().toISOString(),
+          })
+          .in("id", userIds);
+      }
+
+      if (demoIds.length > 0) {
+        await updateAdminConfig(
+          (cfg) => {
+            const set = new Set(cfg.hiddenDemoIds);
+            if (hide) {
+              for (const d of demoIds) set.add(d);
+            } else {
+              for (const d of demoIds) set.delete(d);
+            }
+            return {
+              ...cfg,
+              // If admin explicitly unhides specific demos while master hide was on, turn master hide off and keep other demos hidden?
+              // Better: if unhiding specific demos when hideDemoListings is true, keep UX predictable by unhiding them only if master hide is off, or notify clearly.
+              hiddenDemoIds: Array.from(set),
+            };
+          },
+          {
+            action: hide ? "მონიშნულების დამალვა" : "მონიშნულების გამოჩენა",
+            details: `${ids.length} განცხადება (${userIds.length} მომხმარებლის, ${demoIds.length} დემო)`,
+          },
+        );
+      } else {
+        await updateAdminConfig((cfg) => cfg, {
+          action: hide ? "მონიშნულების დამალვა" : "მონიშნულების გამოჩენა",
+          details: `${userIds.length} მომხმარებლის განცხადება`,
+        });
+      }
+
+      invalidateUserListingsCache();
+      revalidatePublicRoutes(ids);
+      return NextResponse.json({
+        ok: true,
+        affected: ids.length,
+        message: hide
+          ? `${ids.length} განცხადება დაიმალა`
+          : `${ids.length} განცხადება გამოჩნდა`,
+      });
+    }
+
+    if (action === "resolve") {
+      if (userIds.length === 0) {
+        return NextResponse.json(
+          { error: "დემო განცხადებებს სტატუსი არ ეცვლება — აირჩიეთ მომხმარებლის განცხადება" },
+          { status: 400 },
+        );
+      }
+      await supabaseAdmin
+        .from("listings")
+        .update({ status: "resolved", updated_at: new Date().toISOString() })
+        .in("id", userIds);
+
+      await updateAdminConfig((cfg) => cfg, {
+        action: "დასრულებულად მონიშვნა",
+        details: `${userIds.length} განცხადება მოინიშნა დასრულებულად`,
+      });
+      invalidateUserListingsCache();
+      revalidatePublicRoutes(userIds);
+      return NextResponse.json({
+        ok: true,
+        affected: userIds.length,
+        message: `${userIds.length} განცხადება მოინიშნა დასრულებულად`,
+      });
+    }
+
+    if (action === "delete") {
+      if (userIds.length === 0) {
+        return NextResponse.json(
+          { error: "დემო განცხადებები არ იშლება — მათ დასამალად გამოიყენეთ „დამალვა“" },
+          { status: 400 },
+        );
+      }
+
+      // Fetch media URLs for R2 cleanup before deleting
+      const mediaUrls = new Set<string>();
+      const { data: rows } = await supabaseAdmin
+        .from("listings")
+        .select("id, photo_urls, photo_icon_url, video_url")
+        .in("id", userIds);
+
+      if (Array.isArray(rows)) {
+        for (const r of rows) {
+          if (Array.isArray(r.photo_urls)) {
+            for (const u of r.photo_urls) {
+              if (typeof u === "string" && u) mediaUrls.add(u);
+            }
+          }
+          if (typeof r.photo_icon_url === "string" && r.photo_icon_url) {
+            mediaUrls.add(r.photo_icon_url);
+          }
+          if (typeof r.video_url === "string" && r.video_url) {
+            mediaUrls.add(r.video_url);
+          }
+        }
+      }
+
+      await supabaseAdmin.from("listings").delete().in("id", userIds);
+
+      if (mediaUrls.size > 0) {
+        await Promise.allSettled(
+          Array.from(mediaUrls).map((u) => deleteMediaObjectByUrl(u)),
+        );
+      }
+
+      await updateAdminConfig((cfg) => cfg, {
+        action: "მასობრივი წაშლა",
+        details: `წაიშალა ${userIds.length} განცხადება და ${mediaUrls.size} მედია ფაილი`,
+      });
+
+      invalidateUserListingsCache();
+      revalidatePublicRoutes(userIds);
+      return NextResponse.json({
+        ok: true,
+        affected: userIds.length,
+        message: `${userIds.length} განცხადება სამუდამოდ წაიშალა`,
+      });
+    }
+
+    return NextResponse.json({ error: "უცნობი მოქმედება" }, { status: 400 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "შეცდომა ოპერაციისას";
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
 
 export async function DELETE(request: Request) {
@@ -117,14 +489,16 @@ export async function DELETE(request: Request) {
   try {
     const { id } = await request.json();
     if (!id) {
-      return NextResponse.json({ error: "ID მითითებული არ არის" }, { status: 400 });
+      return NextResponse.json(
+        { error: "ID მითითებული არ არის" },
+        { status: 400 },
+      );
     }
 
-    // Check if it's a demo listing
     if (isDemoListingId(id)) {
       return NextResponse.json(
-        { error: "დემო მონაცემების წაშლა დაბლოკილია" },
-        { status: 400 }
+        { error: "დემო მონაცემების წაშლა დაბლოკილია — გამოიყენეთ „დამალვა“" },
+        { status: 400 },
       );
     }
 
@@ -143,7 +517,10 @@ export async function DELETE(request: Request) {
             if (typeof u === "string" && u) set.add(u);
           }
         }
-        if (typeof existing.photo_icon_url === "string" && existing.photo_icon_url) {
+        if (
+          typeof existing.photo_icon_url === "string" &&
+          existing.photo_icon_url
+        ) {
           set.add(existing.photo_icon_url);
         }
         if (typeof existing.video_url === "string" && existing.video_url) {
@@ -159,20 +536,29 @@ export async function DELETE(request: Request) {
     if (!success) {
       return NextResponse.json(
         { error: "განცხადება ვერ მოიძებნა ან უკვე წაშლილია" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
     if (mediaUrls.length > 0) {
-      await Promise.allSettled(mediaUrls.map((u) => deleteMediaObjectByUrl(u)));
+      await Promise.allSettled(
+        mediaUrls.map((u) => deleteMediaObjectByUrl(u)),
+      );
     }
-    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+
+    await updateAdminConfig((cfg) => cfg, {
+      action: "განცხადების წაშლა",
+      details: `წაიშალა განცხადება (${id})`,
+    });
+
+    invalidateUserListingsCache();
+    revalidatePublicRoutes([id]);
 
     return NextResponse.json({ ok: true, message: "განცხადება წაიშალა" });
   } catch {
     return NextResponse.json(
       { error: "შეცდომა განცხადების წაშლისას" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -189,14 +575,14 @@ export async function PATCH(request: Request) {
     if (!id || !updates) {
       return NextResponse.json(
         { error: "ID და ცვლილებები სავალდებულოა" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (isDemoListingId(id)) {
       return NextResponse.json(
         { error: "დემო მონაცემების რედაქტირება დაბლოკილია" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -204,17 +590,23 @@ export async function PATCH(request: Request) {
     if (!updated) {
       return NextResponse.json(
         { error: "განცხადება ვერ მოიძებნა" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
-    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+    await updateAdminConfig((cfg) => cfg, {
+      action: "განცხადების რედაქტირება",
+      details: `განახლდა განცხადება (${id})`,
+    });
+
+    invalidateUserListingsCache();
+    revalidatePublicRoutes([id]);
 
     return NextResponse.json({ ok: true, listing: updated });
   } catch {
     return NextResponse.json(
       { error: "შეცდომა განცხადების რედაქტირებისას" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

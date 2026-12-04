@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { checkAdminCredentials, createSessionToken, setSessionCookie } from "@/lib/adminAuth";
+import { createSessionToken, setSessionCookie } from "@/lib/adminAuth";
+import { verifyAdminCredentials } from "@/lib/adminConfigStore";
 
 export const runtime = "nodejs";
 
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const isValid = checkAdminCredentials(username, password);
+    const isValid = await verifyAdminCredentials(username, password);
     if (!isValid) {
       recordFailedAttempt(ip);
       return NextResponse.json(

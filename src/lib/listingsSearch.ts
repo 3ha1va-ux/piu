@@ -8,6 +8,7 @@ import type {
   PetListing,
 } from "@/data/listings-types";
 import { withDemoPhotosList } from "@/lib/demoPhotos";
+import { getAdminConfig } from "@/lib/adminConfigStore";
 import { getListingDisplayId, getListingRawCode } from "@/lib/listingId";
 import { readUserListings } from "@/lib/userListingsStore";
 
@@ -157,10 +158,23 @@ export async function searchListings(params: {
 
   // Enrich demo dates & rewards BEFORE filtering and sorting so date filters,
   // date sorting, and reward sorting operate on complete records.
-  const pool = withDemoPhotosList([
-    ...(await readUserListings()),
-    ...petListings,
+  const [userListings, adminConfig] = await Promise.all([
+    readUserListings(),
+    getAdminConfig(),
   ]);
+  const visibleUsers = userListings.filter((item) => item.status !== "hidden");
+  let visibleDemos: PetListing[] = [];
+  if (!adminConfig.hideDemoListings) {
+    const hiddenSet =
+      adminConfig.hiddenDemoIds.length > 0
+        ? new Set(adminConfig.hiddenDemoIds)
+        : null;
+    visibleDemos = hiddenSet
+      ? petListings.filter((item) => !hiddenSet.has(item.id))
+      : petListings;
+  }
+
+  const pool = withDemoPhotosList([...visibleUsers, ...visibleDemos]);
   const matched = pool.filter((item) => {
     if (tones.length > 0 && !tones.includes(item.tone)) return false;
     if (animals.length > 0 && !animals.includes(item.animal)) return false;

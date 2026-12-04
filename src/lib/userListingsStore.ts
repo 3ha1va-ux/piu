@@ -131,6 +131,11 @@ async function hydrate(): Promise<PetListing[]> {
   return local;
 }
 
+export function invalidateUserListingsCache(): void {
+  memoryCache = null;
+  memoryCacheFetchedAt = 0;
+}
+
 export async function readUserListings(): Promise<PetListing[]> {
   if (memoryCache && Date.now() - memoryCacheFetchedAt < MEMORY_CACHE_TTL_MS) {
     return memoryCache;

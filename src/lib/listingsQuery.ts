@@ -8,6 +8,7 @@ import type {
   MapBBox,
   PetListing,
 } from "@/data/listings-types";
+import { getAdminConfig } from "@/lib/adminConfigStore";
 import { withDemoPhotosList } from "@/lib/demoPhotos";
 import { readUserListings } from "@/lib/userListingsStore";
 
@@ -39,13 +40,29 @@ export async function queryListings(params: {
 }): Promise<ListingsQueryResult> {
   const { bbox, tones, animals } = params;
 
-  const userListings = await readUserListings();
-  const userMatched = userListings.filter((item) =>
-    matchesFilters(item, tones, animals, bbox),
+  const [userListings, adminConfig] = await Promise.all([
+    readUserListings(),
+    getAdminConfig(),
+  ]);
+
+  const userMatched = userListings.filter(
+    (item) =>
+      item.status !== "hidden" && matchesFilters(item, tones, animals, bbox),
   );
-  const demoMatched = petListings.filter((item) =>
-    matchesFilters(item, tones, animals, bbox),
-  );
+
+  let demoMatched: PetListing[] = [];
+  if (!adminConfig.hideDemoListings) {
+    const hiddenSet =
+      adminConfig.hiddenDemoIds.length > 0
+        ? new Set(adminConfig.hiddenDemoIds)
+        : null;
+    demoMatched = petListings.filter(
+      (item) =>
+        (!hiddenSet || !hiddenSet.has(item.id)) &&
+        matchesFilters(item, tones, animals, bbox),
+    );
+  }
+
   const matched = [...userMatched, ...demoMatched];
   const totalMatched = matched.length;
   return {

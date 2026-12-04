@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getAdminConfig } from "@/lib/adminConfigStore";
 import { readUserListings } from "@/lib/userListingsStore";
 import { petListings } from "@/data/listings-data";
 import type { PetListing } from "@/data/listings-types";
@@ -9,13 +10,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = "https://piu.ge";
 
   let userItems: PetListing[] = [];
+  let hideDemos = false;
+  let hiddenDemoSet: Set<string> | null = null;
   try {
-    userItems = await readUserListings();
+    const [users, config] = await Promise.all([
+      readUserListings(),
+      getAdminConfig(),
+    ]);
+    userItems = users.filter((item) => item.status !== "hidden");
+    hideDemos = config.hideDemoListings;
+    if (config.hiddenDemoIds.length > 0) {
+      hiddenDemoSet = new Set(config.hiddenDemoIds);
+    }
   } catch {
     userItems = [];
   }
 
-  const all = [...userItems, ...petListings];
+  const demoItems = hideDemos
+    ? []
+    : hiddenDemoSet
+      ? petListings.filter((item) => !hiddenDemoSet!.has(item.id))
+      : petListings;
+
+  const all = [...userItems, ...demoItems];
 
   const listingUrls: MetadataRoute.Sitemap = all.map((item) => {
     let lastMod = new Date();
