@@ -138,6 +138,50 @@ function serverClusterIcon(cluster: ServerCluster) {
   });
 }
 
+const MAP_CAMERA_STORAGE_KEY = "piu-map-camera";
+
+function saveMapCamera(lat: number, lng: number, zoom: number) {
+  try {
+    sessionStorage.setItem(
+      MAP_CAMERA_STORAGE_KEY,
+      JSON.stringify({ lat, lng, zoom }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readSavedMapCamera(): { lat: number; lng: number; zoom: number } | null {
+  try {
+    const raw = sessionStorage.getItem(MAP_CAMERA_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      lat?: unknown;
+      lng?: unknown;
+      zoom?: unknown;
+    };
+    const lat = Number(parsed?.lat);
+    const lng = Number(parsed?.lng);
+    const zoom = Number(parsed?.zoom);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      !Number.isFinite(zoom) ||
+      lat < 39 ||
+      lat > 45 ||
+      lng < 38 ||
+      lng > 48 ||
+      zoom < 6 ||
+      zoom > 19
+    ) {
+      return null;
+    }
+    return { lat, lng, zoom };
+  } catch {
+    return null;
+  }
+}
+
 function ViewportReporter({
   onViewportChange,
 }: {
@@ -146,8 +190,13 @@ function ViewportReporter({
   const map = useMap();
 
   useEffect(() => {
-    const emit = () => {
+    const emit = (persist = false) => {
       const b = map.getBounds();
+      const z = map.getZoom();
+      if (persist) {
+        const c = map.getCenter();
+        saveMapCamera(c.lat, c.lng, z);
+      }
       onViewportChange({
         bbox: {
           west: b.getWest(),
@@ -155,16 +204,17 @@ function ViewportReporter({
           east: b.getEast(),
           north: b.getNorth(),
         },
-        zoom: map.getZoom(),
+        zoom: z,
       });
     };
 
-    emit();
-    map.on("moveend", emit);
-    map.on("zoomend", emit);
+    const onMoveOrZoom = () => emit(true);
+    emit(false);
+    map.on("moveend", onMoveOrZoom);
+    map.on("zoomend", onMoveOrZoom);
     return () => {
-      map.off("moveend", emit);
-      map.off("zoomend", emit);
+      map.off("moveend", onMoveOrZoom);
+      map.off("zoomend", onMoveOrZoom);
     };
   }, [map, onViewportChange]);
 
@@ -946,6 +996,21 @@ export default function PetMap({
   const [boot] = useState(() => {
     const isClient = typeof window !== "undefined";
     const isMobile = isClient && window.innerWidth < 768;
+    const savedCamera = isClient ? readSavedMapCamera() : null;
+    const hasUrlFocus =
+      isClient && Boolean(new URLSearchParams(window.location.search).get("focus"));
+
+    // Restore exact previous map viewport when returning back from a listing,
+    // unless an explicit ?focus= link was opened.
+    if (savedCamera && !hasUrlFocus) {
+      return {
+        center: [savedCamera.lat, savedCamera.lng] as [number, number],
+        zoom: savedCamera.zoom,
+        key: "ipove-georgia-map-restored",
+        fitGeorgia: false,
+      };
+    }
+
     const initialZoom =
       pinnedListing || focusTarget
         ? 15

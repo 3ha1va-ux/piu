@@ -39,6 +39,7 @@ const FOCUS_STORAGE_KEY = "ipove-map-focus";
 function resetToHome() {
   try {
     sessionStorage.removeItem(FOCUS_STORAGE_KEY);
+    sessionStorage.removeItem("piu-map-camera");
   } catch {
     /* ignore */
   }
@@ -263,7 +264,7 @@ export default function MapExperience() {
   const { count: favCount } = useFavorites();
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const favLabel =
-    locale === "en" ? "Saved" : locale === "ru" ? "Избранное" : "შენახული";
+    locale === "en" ? "Favorites" : locale === "ru" ? "Избранное" : "ფავორიტი";
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const showAvatarImage = Boolean(
     user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,

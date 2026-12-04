@@ -267,6 +267,38 @@ export async function PATCH(request: Request) {
       }
     }
 
+    const ALLOWED_STATUSES = new Set(["active", "resolved", "adopted"]);
+    if (status !== undefined && !ALLOWED_STATUSES.has(String(status))) {
+      return NextResponse.json(
+        { error: "არასწორი სტატუსი" },
+        { status: 400 },
+      );
+    }
+
+    // Prevent bypassing the max-3-active-listings cap by reactivating archived listings
+    const willActivate =
+      row.status !== "active" && (status === "active" || refreshDate);
+    if (willActivate) {
+      try {
+        const { count } = await supabaseAdmin
+          .from("listings")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("status", "active");
+        if (count !== null && count >= 3) {
+          return NextResponse.json(
+            {
+              error:
+                "ერთ მომხმარებელს შეუძლია მაქსიმუმ 3 აქტიური განცხადების განთავსება.",
+            },
+            { status: 429 },
+          );
+        }
+      } catch {
+        // ignore transient count error
+      }
+    }
+
     // 3. Build update payload
     const nowIso = new Date().toISOString();
     const updates: Record<string, unknown> = {};

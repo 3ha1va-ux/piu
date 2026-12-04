@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useFavorites } from "@/lib/favorites";
 import { getListingDisplayId } from "@/lib/listingId";
@@ -23,13 +24,13 @@ const COPY: Record<
   }
 > = {
   ka: {
-    title: "შენახული განცხადებები",
-    subtitle: (n) => `${n} შენახული ცხოველი`,
-    emptyTitle: "შენახული განცხადებები ჯერ არ გაქვს",
+    title: "ფავორიტები",
+    subtitle: (n) => `${n} ფავორიტი ცხოველი`,
+    emptyTitle: "ფავორიტებში ჯერ არაფერი გაქვს",
     emptyText:
       "დააჭირე გულის აიქონს (♡) ნებისმიერ განცხადებაზე, რომ ნებისმიერ დროს მარტივად გადაამოწმო მისი მდგომარეობა.",
     browseBtn: "განცხადებების ძებნა",
-    removeAria: "შენახულიდან წაშლა",
+    removeAria: "ფავორიტებიდან წაშლა",
     resolvedBadge: "ნაპოვნია!",
     adoptedBadge: "გაჩუქდა!",
   },
@@ -138,9 +139,9 @@ export default function FavoritesDrawer({
     return () => ac.abort();
   }, [open, items, updateFavoriteStatuses]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
       role="dialog"
@@ -278,6 +279,7 @@ export default function FavoritesDrawer({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,10 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
-import { MapContainer, Marker, TileLayer, ZoomControl, useMap } from "react-leaflet";
+import {
+  MapContainer,
+  Marker,
+  TileLayer,
+  Tooltip,
+  ZoomControl,
+  useMap,
+} from "react-leaflet";
 import L from "leaflet";
 import type { AnimalType, ListingTone } from "@/data/listings-types";
 import { mapPinHtml } from "@/lib/markerStyles";
+import { useI18n } from "@/lib/i18n";
 import "leaflet/dist/leaflet.css";
 
 function InvalidateOnMount() {
@@ -46,13 +54,16 @@ export default function ListingMiniMap({
   tone: ListingTone;
   zoom?: number;
 }) {
+  const { t } = useI18n();
   const { html, width, height, tipY } = mapPinHtml(animal, tone, true);
   const icon = L.divIcon({
-    className: "ipove-marker",
+    className: "ipove-marker cursor-pointer",
     iconSize: [width, height],
     iconAnchor: [width / 2, tipY],
     html,
   });
+
+  const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
   return (
     <MapContainer
@@ -86,7 +97,22 @@ export default function ListingMiniMap({
       />
       <ZoomControl position="topright" />
       <InvalidateOnMount />
-      <Marker position={[lat, lng]} icon={icon} interactive={false} />
+      <Marker
+        position={[lat, lng]}
+        icon={icon}
+        interactive={true}
+        eventHandlers={{
+          click: () => {
+            window.open(navUrl, "_blank", "noopener,noreferrer");
+          },
+        }}
+      >
+        <Tooltip direction="top" offset={[0, -tipY + 4]}>
+          <span className="text-xs font-semibold text-ink">
+            {t.map.routeTitle} ↗
+          </span>
+        </Tooltip>
+      </Marker>
     </MapContainer>
   );
 }

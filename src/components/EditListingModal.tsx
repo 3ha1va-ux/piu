@@ -266,15 +266,19 @@ export default function EditListingModal({
   const [processingPhotos, setProcessingPhotos] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const slotsRef = useRef<PhotoSlot[]>(slots);
 
-  // Clean up object URLs on unmount
+  useEffect(() => {
+    slotsRef.current = slots;
+  }, [slots]);
+
+  // Clean up any newly created object URLs on unmount
   useEffect(() => {
     return () => {
-      for (const s of slots) {
+      for (const s of slotsRef.current) {
         if (s.kind === "new") URL.revokeObjectURL(s.previewUrl);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Close on Escape

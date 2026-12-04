@@ -8,7 +8,12 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const { id } = body || {};
 
-    if (!id || typeof id !== "string") {
+    if (
+      !id ||
+      typeof id !== "string" ||
+      id.length > 120 ||
+      !/^[a-zA-Z0-9_-]+$/.test(id)
+    ) {
       return NextResponse.json({ error: "Invalid listing id" }, { status: 400 });
     }
 

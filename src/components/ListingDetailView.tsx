@@ -557,8 +557,8 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               type="button"
               onClick={() => toggleFavorite(listing)}
               aria-pressed={saved}
-              aria-label={saved ? "შენახულიდან წაშლა" : "შენახვა"}
-              title={saved ? "შენახულია" : "ფავორიტებში დამატება"}
+              aria-label={saved ? "ფავორიტებიდან წაშლა" : "ფავორიტებში დამატება"}
+              title={saved ? "ფავორიტებშია" : "ფავორიტებში დამატება"}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition active:scale-90 cursor-pointer ${
                 saved
                   ? "border-rose-200 bg-rose-50 text-rose-500"
@@ -669,7 +669,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
 
         {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (
           <a
-            href={`tel:${listing.contactPhone}`}
+            href={`tel:${listing.contactPhone.replace(/[^+\d]/g, "")}`}
             className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-xl bg-moss px-5 text-sm font-semibold text-white transition hover:bg-leaf"
           >
             {t.detail.callBtn} · {listing.contactPhone}

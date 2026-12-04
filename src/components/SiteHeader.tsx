@@ -115,10 +115,10 @@ export default function SiteHeader() {
             onClick={() => setFavoritesOpen(true)}
             aria-label={
               locale === "en"
-                ? "Saved listings"
+                ? "Favorites"
                 : locale === "ru"
                 ? "Избранное"
-                : "შენახული განცხადებები"
+                : "ფავორიტები"
             }
             className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--mist)] bg-white text-[var(--ink-soft)] hover:border-rose-200 hover:bg-rose-50/50 hover:text-rose-500 transition shadow-2xs cursor-pointer"
           >
