@@ -243,23 +243,26 @@ export default function AdminUsersPage() {
                       }`}
                     >
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                        <Link
+                          href={`/admin/users/${encodeURIComponent(u.id)}`}
+                          className="group flex items-center gap-3 rounded-xl -mx-1.5 px-1.5 py-1 transition hover:bg-[var(--paper)]/80"
+                        >
                           {u.avatarUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={u.avatarUrl}
                               alt=""
                               referrerPolicy="no-referrer"
-                              className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[var(--mist)]"
+                              className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[var(--mist)] group-hover:ring-[var(--moss)] transition"
                             />
                           ) : (
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--moss)] text-xs font-bold text-white uppercase">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--moss)] text-xs font-bold text-white uppercase group-hover:bg-[var(--leaf)] transition">
                               {(u.name || u.email).slice(0, 2)}
                             </div>
                           )}
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <p className="truncate font-semibold text-[var(--ink)]">
+                              <p className="truncate font-semibold text-[var(--ink)] group-hover:text-[var(--moss)] group-hover:underline">
                                 {u.name}
                               </p>
                               {u.banned && (
@@ -272,7 +275,7 @@ export default function AdminUsersPage() {
                               {u.email}
                             </p>
                           </div>
-                        </div>
+                        </Link>
 
                         {expanded && u.recentListings.length > 0 && (
                           <div className="mt-2.5 ml-12 space-y-1.5 rounded-xl border border-[var(--mist)] bg-[var(--paper)]/50 p-2.5">
@@ -359,6 +362,12 @@ export default function AdminUsersPage() {
 
                       <td className="px-4 py-3 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <Link
+                            href={`/admin/users/${encodeURIComponent(u.id)}`}
+                            className="rounded-lg border border-[var(--moss)]/30 bg-[var(--moss)]/10 px-2.5 py-1.5 text-xs font-semibold text-[var(--moss)] hover:bg-[var(--moss)] hover:text-white transition"
+                          >
+                            დეტალები
+                          </Link>
                           {u.totalListings > 0 && (
                             <Link
                               href={`/admin/listings?userId=${encodeURIComponent(u.id)}`}

@@ -9,6 +9,11 @@ import {
   updateAdminConfig,
 } from "@/lib/adminConfigStore";
 import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
+import { TONE_LABELS } from "@/lib/markerStyles";
+import {
+  MAX_PHOTO_UPLOAD_BYTES,
+  processAdditionalListingPhotos,
+} from "@/lib/processListingPhotos";
 import {
   supabaseAdmin,
   dbRowToPetListing,
@@ -570,15 +575,50 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const body = await request.json();
-    const { id, updates } = body ?? {};
-    if (!id || !updates) {
-      return NextResponse.json(
-        { error: "ID და ცვლილებები სავალდებულოა" },
-        { status: 400 },
-      );
+    const contentType = request.headers.get("content-type") || "";
+    const isMultipart = contentType.includes("multipart/form-data");
+
+    if (!isMultipart) {
+      const body = await request.json();
+      const { id, updates } = body ?? {};
+      if (!id || !updates) {
+        return NextResponse.json(
+          { error: "ID და ცვლილებები სავალდებულოა" },
+          { status: 400 },
+        );
+      }
+
+      if (isDemoListingId(id)) {
+        return NextResponse.json(
+          { error: "დემო მონაცემების რედაქტირება დაბლოკილია" },
+          { status: 400 },
+        );
+      }
+
+      const updated = await updateUserListing(id, updates);
+      if (!updated) {
+        return NextResponse.json(
+          { error: "განცხადება ვერ მოიძებნა" },
+          { status: 404 },
+        );
+      }
+
+      await updateAdminConfig((cfg) => cfg, {
+        action: "განცხადების რედაქტირება",
+        details: `განახლდა განცხადება (${id})`,
+      });
+
+      invalidateUserListingsCache();
+      revalidatePublicRoutes([id]);
+      return NextResponse.json({ ok: true, listing: updated });
     }
 
+    // Full multipart/form-data edit (all fields + photos 1–3 + video removal + map location)
+    const form = await request.formData();
+    const id = String(form.get("id") ?? "").trim();
+    if (!id) {
+      return NextResponse.json({ error: "ID სავალდებულოა" }, { status: 400 });
+    }
     if (isDemoListingId(id)) {
       return NextResponse.json(
         { error: "დემო მონაცემების რედაქტირება დაბლოკილია" },
@@ -586,27 +626,248 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const updated = await updateUserListing(id, updates);
-    if (!updated) {
+    const { data: existing, error: fetchError } = await supabaseAdmin
+      .from("listings")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (fetchError || !existing) {
       return NextResponse.json(
         { error: "განცხადება ვერ მოიძებნა" },
         { status: 404 },
       );
     }
 
+    const row = existing as DbListingRow;
+    const readOpt = (key: string): string | undefined =>
+      form.has(key) ? String(form.get(key) ?? "") : undefined;
+
+    const updates: Record<string, unknown> = {};
+    const urlsToDeleteFromR2: string[] = [];
+
+    const tone = readOpt("tone")?.trim();
+    if (tone && ["lost", "found", "gift"].includes(tone)) {
+      updates.tone = tone;
+      updates.kind = TONE_LABELS[tone as ListingTone];
+    }
+    const animal = readOpt("animal")?.trim();
+    if (animal && ["ძაღლი", "კატა"].includes(animal)) {
+      updates.animal = animal;
+    }
+    const status = readOpt("status")?.trim();
+    if (status && ["active", "hidden", "resolved", "adopted"].includes(status)) {
+      updates.status = status;
+    }
+
+    const name = readOpt("name");
+    if (name !== undefined) {
+      updates.name = name.trim().slice(0, 80) || "უცნობი";
+    }
+    const description = readOpt("description");
+    if (description !== undefined) {
+      updates.description = description.trim().slice(0, 2000) || null;
+    }
+    const reward = readOpt("reward");
+    if (reward !== undefined) {
+      const effectiveTone = (updates.tone as string) || row.tone;
+      updates.reward =
+        effectiveTone === "lost" ? reward.trim().slice(0, 80) || null : null;
+    }
+    const contactPhone = readOpt("contactPhone");
+    if (contactPhone !== undefined) {
+      const cleanPhone = contactPhone.trim().slice(0, 40);
+      if (cleanPhone.replace(/\D/g, "").length < 9) {
+        return NextResponse.json(
+          { error: "მიუთითეთ სწორი ტელეფონის ნომერი" },
+          { status: 400 },
+        );
+      }
+      updates.contact_phone = cleanPhone;
+    }
+    const contactName = readOpt("contactName");
+    if (contactName !== undefined) {
+      updates.contact_name = contactName.trim().slice(0, 60) || null;
+    }
+    const contactSocial = readOpt("contactSocial");
+    if (contactSocial !== undefined) {
+      updates.contact_social = contactSocial.trim().slice(0, 120) || null;
+    }
+    const place = readOpt("place");
+    if (place !== undefined) {
+      const cleanPlace = place.trim().slice(0, 140);
+      if (!cleanPlace) {
+        return NextResponse.json(
+          { error: "მიუთითეთ ადგილი / ქალაქი" },
+          { status: 400 },
+        );
+      }
+      updates.place = cleanPlace;
+    }
+    if (form.has("lat") && form.has("lng")) {
+      const lat = Number(form.get("lat"));
+      const lng = Number(form.get("lng"));
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < 40.6 ||
+        lat > 43.9 ||
+        lng < 39.2 ||
+        lng > 47.2
+      ) {
+        return NextResponse.json(
+          { error: "მონიშნეთ ადგილი საქართველოს ფარგლებში" },
+          { status: 400 },
+        );
+      }
+      updates.lat = lat;
+      updates.lng = lng;
+    }
+    const breed = readOpt("breed");
+    if (breed !== undefined) updates.breed = breed.trim().slice(0, 80) || null;
+    const color = readOpt("color");
+    if (color !== undefined) updates.color = color.trim().slice(0, 80) || null;
+    const age = readOpt("age");
+    if (age !== undefined) updates.age = age.trim().slice(0, 40) || null;
+    const sex = readOpt("sex")?.trim();
+    if (sex && ["მამალი", "მდედრი", "უცნობი"].includes(sex)) updates.sex = sex;
+    const hasCollar = readOpt("hasCollar")?.trim();
+    if (hasCollar && ["კი", "არა", "უცნობი"].includes(hasCollar)) {
+      updates.has_collar = hasCollar;
+    }
+    const hasChip = readOpt("hasChip")?.trim();
+    if (hasChip && ["კი", "არა", "უცნობი"].includes(hasChip)) {
+      updates.has_chip = hasChip;
+    }
+    const eventDate = readOpt("eventDate");
+    if (eventDate !== undefined) {
+      updates.event_date = eventDate.trim().slice(0, 20) || null;
+    }
+
+    // Photo management (1–3 photos)
+    const newPhotoFiles = form
+      .getAll("newPhotos")
+      .filter(
+        (v): v is File =>
+          v instanceof File &&
+          v.size > 0 &&
+          v.size <= MAX_PHOTO_UPLOAD_BYTES &&
+          v.type.startsWith("image/"),
+      );
+
+    if (form.has("keptPhotoUrls") || newPhotoFiles.length > 0) {
+      let keptPhotoUrls: string[] = [];
+      try {
+        const parsed = JSON.parse(String(form.get("keptPhotoUrls") ?? "[]"));
+        if (Array.isArray(parsed)) {
+          keptPhotoUrls = parsed.filter(
+            (u): u is string => typeof u === "string" && u.trim().length > 0,
+          );
+        }
+      } catch {
+        keptPhotoUrls = [];
+      }
+
+      const existingUrls = Array.isArray(row.photo_urls) ? row.photo_urls : [];
+      const existingSet = new Set(existingUrls);
+      const validKept = keptPhotoUrls
+        .filter((u) => existingSet.has(u))
+        .slice(0, 3);
+      const remainingSlots = Math.max(0, 3 - validKept.length);
+      const filesToUpload = newPhotoFiles.slice(0, remainingSlots);
+
+      if (validKept.length + filesToUpload.length === 0) {
+        return NextResponse.json(
+          { error: "განცხადებას მინიმუმ 1 ფოტო უნდა ჰქონდეს" },
+          { status: 400 },
+        );
+      }
+
+      const uploaded =
+        filesToUpload.length > 0
+          ? await processAdditionalListingPhotos(id, filesToUpload)
+          : [];
+
+      const finalPhotoUrls = [
+        ...validKept,
+        ...uploaded.map((u) => u.url),
+      ].slice(0, 3);
+
+      const reqMain = form.has("mainPhotoIndex")
+        ? Number(form.get("mainPhotoIndex"))
+        : row.main_photo_index ?? 0;
+      const finalMainIdx = Math.min(
+        Math.max(0, Number.isFinite(reqMain) ? reqMain : 0),
+        finalPhotoUrls.length - 1,
+      );
+
+      const prevMainUrl = existingUrls[row.main_photo_index ?? 0];
+      const nextMainUrl = finalPhotoUrls[finalMainIdx];
+      let nextIconUrl = row.photo_icon_url || nextMainUrl;
+      if (nextMainUrl !== prevMainUrl) {
+        const uploadedMatch = uploaded.find((u) => u.url === nextMainUrl);
+        nextIconUrl = uploadedMatch ? uploadedMatch.iconUrl : nextMainUrl;
+        if (
+          row.photo_icon_url &&
+          row.photo_icon_url !== nextIconUrl &&
+          !finalPhotoUrls.includes(row.photo_icon_url)
+        ) {
+          urlsToDeleteFromR2.push(row.photo_icon_url);
+        }
+      }
+
+      const finalSet = new Set(finalPhotoUrls);
+      for (const oldUrl of existingUrls) {
+        if (!finalSet.has(oldUrl)) urlsToDeleteFromR2.push(oldUrl);
+      }
+
+      updates.photo_urls = finalPhotoUrls;
+      updates.main_photo_index = finalMainIdx;
+      updates.photo_icon_url = nextIconUrl;
+    }
+
+    if (form.get("removeVideo") === "true" && row.video_url) {
+      urlsToDeleteFromR2.push(row.video_url);
+      updates.video_url = null;
+    }
+
+    updates.updated_at = new Date().toISOString();
+
+    const { data: updatedRow, error: updateError } = await supabaseAdmin
+      .from("listings")
+      .update(updates)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (updateError || !updatedRow) {
+      return NextResponse.json(
+        { error: updateError?.message || "რედაქტირება ვერ მოხერხდა" },
+        { status: 500 },
+      );
+    }
+
+    if (urlsToDeleteFromR2.length > 0) {
+      await Promise.allSettled(
+        urlsToDeleteFromR2.map((u) => deleteMediaObjectByUrl(u)),
+      );
+    }
+
     await updateAdminConfig((cfg) => cfg, {
-      action: "განცხადების რედაქტირება",
+      action: "განცხადების სრული რედაქტირება",
       details: `განახლდა განცხადება (${id})`,
     });
 
     invalidateUserListingsCache();
     revalidatePublicRoutes([id]);
 
-    return NextResponse.json({ ok: true, listing: updated });
-  } catch {
-    return NextResponse.json(
-      { error: "შეცდომა განცხადების რედაქტირებისას" },
-      { status: 500 },
-    );
+    return NextResponse.json({
+      ok: true,
+      listing: dbRowToPetListing(updatedRow as DbListingRow),
+    });
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error ? err.message : "შეცდომა განცხადების რედაქტირებისას";
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

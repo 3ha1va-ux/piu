@@ -16,6 +16,17 @@ import {
 } from "@/lib/userListingsStore";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getR2PublicBaseUrl } from "@/lib/mediaStorage";
+import {
+  extractClientIp,
+  getAdminConfig,
+  isEmailBlocked,
+  isIpBlocked,
+} from "@/lib/adminConfigStore";
+import {
+  extractGeoFromRequest,
+  parseUaSimple,
+  recordUserTelemetryEvent,
+} from "@/lib/userTelemetry";
 
 export const runtime = "nodejs";
 
@@ -132,6 +143,16 @@ export async function POST(request: Request) {
     }
 
     const userId = user.id;
+    const clientIp = extractClientIp(request);
+
+    // Enforce Admin IP / Email blocklist
+    const adminConfig = await getAdminConfig();
+    if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
+      return NextResponse.json(
+        { error: "თქვენი წვდომა შეზღუდულია ადმინისტრაციის მიერ." },
+        { status: 403 },
+      );
+    }
 
     // Anti-Spam Limit: max 3 active listings total per user
     try {
@@ -293,6 +314,24 @@ export async function POST(request: Request) {
       videoUrl,
       userId,
     );
+
+    // Record server-side IP, GeoIP, and UA on listing creation
+    const ua = request.headers.get("user-agent") || "";
+    const parsedUa = parseUaSimple(ua);
+    const geo = extractGeoFromRequest(request);
+    void recordUserTelemetryEvent({
+      userId,
+      ip: clientIp,
+      city: geo.city,
+      country: geo.country,
+      action: "create_listing",
+      page: "/gancxadeba",
+      deviceType: parsedUa.deviceType,
+      os: parsedUa.os,
+      browser: parsedUa.browser,
+      userAgent: ua,
+      details: `${payload.name} (${listing.id})`,
+    });
 
     return NextResponse.json({ listing }, { status: 201 });
   } catch {

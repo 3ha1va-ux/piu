@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 interface AuditEntry {
   id: string;
@@ -9,12 +10,27 @@ interface AuditEntry {
   details: string;
 }
 
+interface BlockedIpEntry {
+  ip: string;
+  reason?: string;
+  userId?: string;
+  blockedAt: string;
+}
+
+interface BlockedEmailEntry {
+  email: string;
+  reason?: string;
+  blockedAt: string;
+}
+
 interface SettingsPayload {
   hideDemoListings: boolean;
   hiddenDemoCount: number;
   totalDemoCount: number;
   adminUsername: string;
   hasCustomPassword: boolean;
+  blockedIps: BlockedIpEntry[];
+  blockedEmails: BlockedEmailEntry[];
   auditLog: AuditEntry[];
   updatedAt: string | null;
   r2Enabled: boolean;
@@ -52,6 +68,12 @@ export default function AdminSettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
+
+  // Manual block forms
+  const [manualIp, setManualIp] = useState("");
+  const [manualIpReason, setManualIpReason] = useState("");
+  const [manualEmail, setManualEmail] = useState("");
+  const [manualEmailReason, setManualEmailReason] = useState("");
 
   useEffect(() => {
     let ignore = false;
@@ -166,6 +188,38 @@ export default function AdminSettingsPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      flashNotice("ok", json.message);
+      reloadSettings();
+    } catch (err: unknown) {
+      flashNotice("err", err instanceof Error ? err.message : "შეცდომა");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleBlockAction = async (payload: {
+    action: "block_ip" | "unblock_ip" | "block_email" | "unblock_email";
+    ip?: string;
+    email?: string;
+    reason?: string;
+  }) => {
+    setBusyAction(payload.action);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "შეცდომა");
+      if (payload.action === "block_ip") {
+        setManualIp("");
+        setManualIpReason("");
+      }
+      if (payload.action === "block_email") {
+        setManualEmail("");
+        setManualEmailReason("");
+      }
       flashNotice("ok", json.message);
       reloadSettings();
     } catch (err: unknown) {
@@ -426,7 +480,196 @@ export default function AdminSettingsPage() {
             </form>
           </section>
 
-          {/* 3. Audit Log */}
+          {/* 3. Blocked IPs & Emails */}
+          <section className="rounded-2xl border border-[var(--mist)] bg-white p-5 sm:p-6 shadow-2xs space-y-5">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--ink)]">
+                დაბლოკილი IP მისამართები და ელ-ფოსტები
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--ink-soft)] mt-0.5">
+                აქ დამატებული IP-ები და მეილები ვერ გამოაქვეყნებენ, ვერ შეასწორებენ და ვერ ატვირთავენ განცხადებებს.
+              </p>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Blocked IPs */}
+              <div className="space-y-3 rounded-xl border border-[var(--mist)]/80 bg-[var(--paper)]/35 p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
+                    დაბლოკილი IP-ები ({data.blockedIps?.length || 0})
+                  </h3>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!manualIp.trim()) return;
+                    handleBlockAction({
+                      action: "block_ip",
+                      ip: manualIp.trim(),
+                      reason: manualIpReason.trim() || undefined,
+                    });
+                  }}
+                  className="space-y-2"
+                >
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={manualIp}
+                      onChange={(e) => setManualIp(e.target.value)}
+                      placeholder="მაგ: 185.10.20.30"
+                      className="h-9 flex-1 rounded-lg border border-[var(--mist)] bg-white px-3 text-xs font-mono outline-none focus:border-[var(--moss)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busyAction !== null || !manualIp.trim()}
+                      className="h-9 shrink-0 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      დაბლოკვა
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={manualIpReason}
+                    onChange={(e) => setManualIpReason(e.target.value)}
+                    placeholder="მიზეზი (არასავალდებულო)"
+                    className="h-8 w-full rounded-lg border border-[var(--mist)] bg-white px-3 text-xs outline-none focus:border-[var(--moss)]"
+                  />
+                </form>
+
+                {!data.blockedIps || data.blockedIps.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-soft)] py-2">
+                    დაბლოკილი IP მისამართი არ არის.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--mist)]/60 text-xs max-h-64 overflow-y-auto">
+                    {data.blockedIps.map((b) => (
+                      <li
+                        key={b.ip}
+                        className="flex items-center justify-between gap-2 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-red-700">
+                              {b.ip}
+                            </span>
+                            {b.userId && (
+                              <Link
+                                href={`/admin/users/${encodeURIComponent(b.userId)}`}
+                                className="text-[10px] font-semibold text-[var(--moss)] hover:underline"
+                              >
+                                პროფილი ↗
+                              </Link>
+                            )}
+                          </div>
+                          <p className="truncate text-[11px] text-[var(--ink-soft)]">
+                            {b.reason ? `${b.reason} · ` : ""}
+                            {formatDateTime(b.blockedAt)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() =>
+                            handleBlockAction({ action: "unblock_ip", ip: b.ip })
+                          }
+                          className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                        >
+                          განბლოკვა
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Blocked Emails */}
+              <div className="space-y-3 rounded-xl border border-[var(--mist)]/80 bg-[var(--paper)]/35 p-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
+                    დაბლოკილი ელ-ფოსტები ({data.blockedEmails?.length || 0})
+                  </h3>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!manualEmail.trim()) return;
+                    handleBlockAction({
+                      action: "block_email",
+                      email: manualEmail.trim(),
+                      reason: manualEmailReason.trim() || undefined,
+                    });
+                  }}
+                  className="space-y-2"
+                >
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      value={manualEmail}
+                      onChange={(e) => setManualEmail(e.target.value)}
+                      placeholder="მაგ: spam@example.com"
+                      className="h-9 flex-1 rounded-lg border border-[var(--mist)] bg-white px-3 text-xs outline-none focus:border-[var(--moss)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busyAction !== null || !manualEmail.trim()}
+                      className="h-9 shrink-0 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      დაბლოკვა
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={manualEmailReason}
+                    onChange={(e) => setManualEmailReason(e.target.value)}
+                    placeholder="მიზეზი (არასავალდებულო)"
+                    className="h-8 w-full rounded-lg border border-[var(--mist)] bg-white px-3 text-xs outline-none focus:border-[var(--moss)]"
+                  />
+                </form>
+
+                {!data.blockedEmails || data.blockedEmails.length === 0 ? (
+                  <p className="text-xs text-[var(--ink-soft)] py-2">
+                    დაბლოკილი ელ-ფოსტა არ არის.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--mist)]/60 text-xs max-h-64 overflow-y-auto">
+                    {data.blockedEmails.map((b) => (
+                      <li
+                        key={b.email}
+                        className="flex items-center justify-between gap-2 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-red-700">
+                            {b.email}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--ink-soft)]">
+                            {b.reason ? `${b.reason} · ` : ""}
+                            {formatDateTime(b.blockedAt)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() =>
+                            handleBlockAction({
+                              action: "unblock_email",
+                              email: b.email,
+                            })
+                          }
+                          className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
+                        >
+                          განბლოკვა
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 4. Audit Log */}
           <section className="rounded-2xl border border-[var(--mist)] bg-white p-5 sm:p-6 shadow-2xs space-y-3">
             <h2 className="font-display text-lg font-bold text-[var(--ink)]">
               ადმინის მოქმედებების ისტორია (Audit Log)

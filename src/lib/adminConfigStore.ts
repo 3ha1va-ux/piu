@@ -17,11 +17,28 @@ export type AdminAuditEntry = {
   details: string;
 };
 
+export type BlockedIpEntry = {
+  ip: string;
+  reason?: string;
+  userId?: string;
+  blockedAt: string;
+};
+
+export type BlockedEmailEntry = {
+  email: string;
+  reason?: string;
+  blockedAt: string;
+};
+
 export type AdminConfig = {
   /** Master switch: hide all 3,000 static demo listings from public site/map/search/sitemap */
   hideDemoListings: boolean;
   /** Individual static demo listing IDs hidden by admin */
   hiddenDemoIds: string[];
+  /** Blocked IP addresses (prevented from posting/editing/uploading) */
+  blockedIps: BlockedIpEntry[];
+  /** Blocked email addresses (prevented from posting/editing/uploading) */
+  blockedEmails: BlockedEmailEntry[];
   /** Custom admin username (overrides ADMIN_USER env when set) */
   adminUsername?: string;
   /** Salted scrypt password hash: "scrypt:<saltHex>:<hashHex>" */
@@ -34,6 +51,8 @@ export type AdminConfig = {
 const DEFAULT_CONFIG: AdminConfig = {
   hideDemoListings: false,
   hiddenDemoIds: [],
+  blockedIps: [],
+  blockedEmails: [],
   auditLog: [],
 };
 
@@ -73,6 +92,19 @@ function normalizeConfig(raw: unknown): AdminConfig {
     hideDemoListings: Boolean(obj.hideDemoListings),
     hiddenDemoIds: Array.isArray(obj.hiddenDemoIds)
       ? obj.hiddenDemoIds.filter((x): x is string => typeof x === "string")
+      : [],
+    blockedIps: Array.isArray(obj.blockedIps)
+      ? (obj.blockedIps as BlockedIpEntry[]).filter(
+          (x) => Boolean(x) && typeof x.ip === "string" && x.ip.trim().length > 0,
+        )
+      : [],
+    blockedEmails: Array.isArray(obj.blockedEmails)
+      ? (obj.blockedEmails as BlockedEmailEntry[]).filter(
+          (x) =>
+            Boolean(x) &&
+            typeof x.email === "string" &&
+            x.email.trim().length > 0,
+        )
       : [],
     adminUsername:
       typeof obj.adminUsername === "string" && obj.adminUsername.trim()
@@ -266,4 +298,30 @@ export function isDemoListingHidden(id: string, config: AdminConfig): boolean {
   if (config.hideDemoListings) return true;
   if (config.hiddenDemoIds.length === 0) return false;
   return config.hiddenDemoIds.includes(id);
+}
+
+export function extractClientIp(request: Request): string {
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "127.0.0.1"
+  );
+}
+
+export function isIpBlocked(ip: string, config: AdminConfig): boolean {
+  const clean = ip.trim();
+  if (!clean) return false;
+  return config.blockedIps.some((entry) => entry.ip === clean);
+}
+
+export function isEmailBlocked(
+  email: string | null | undefined,
+  config: AdminConfig,
+): boolean {
+  const clean = (email || "").trim().toLowerCase();
+  if (!clean) return false;
+  return config.blockedEmails.some(
+    (entry) => entry.email.toLowerCase() === clean,
+  );
 }

@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { recordVisitorSession } from "@/lib/telemetryStore";
+import { supabaseAdmin } from "@/lib/supabase";
+import {
+  extractGeoFromRequest,
+  recordUserTelemetryEvent,
+} from "@/lib/userTelemetry";
 
 export const runtime = "nodejs";
 
@@ -74,6 +79,40 @@ export async function POST(request: Request) {
           ? body.connectionType
           : undefined,
     });
+
+    // If authenticated user sent a Bearer token, also persist to their private user dossier
+    const authHeader = request.headers.get("authorization");
+    if (authHeader?.startsWith("Bearer ")) {
+      const token = authHeader.slice(7).trim();
+      if (token) {
+        try {
+          const { data } = await supabaseAdmin.auth.getUser(token);
+          if (data?.user?.id) {
+            const geo = extractGeoFromRequest(request);
+            await recordUserTelemetryEvent({
+              userId: data.user.id,
+              ip: rawIp,
+              city: geo.city,
+              country: geo.country,
+              action: "visit",
+              page: session.page,
+              deviceType: session.deviceType,
+              os: session.os,
+              browser: session.browser,
+              screenResolution: session.screenResolution,
+              viewport: session.viewport,
+              language: session.language,
+              connectionType: session.connectionType,
+              batteryLevel: session.batteryLevel,
+              batteryCharging: session.batteryCharging,
+              userAgent: ua,
+            });
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+    }
 
     return NextResponse.json({ ok: true, id: session.id });
   } catch (err: unknown) {

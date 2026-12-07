@@ -2,26 +2,32 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { useUserAuth } from "@/lib/userAuthContext";
 
 export default function TelemetryCollector() {
   const pathname = usePathname();
-  const lastReportedPath = useRef<string | null>(null);
+  const { user } = useUserAuth();
+  const lastReportedKey = useRef<string | null>(null);
 
   useEffect(() => {
-    // Avoid re-reporting same path in quick succession
-    if (lastReportedPath.current === pathname) return;
-    lastReportedPath.current = pathname;
-
     // Do not track admin dashboard visits to keep user stats clean
     if (pathname.startsWith("/admin")) return;
 
-    // Report once per browser session so route clicks don't burn serverless quota
+    const uid = user?.id || "anon";
+    const sessionKey = `piu_telemetry_sent_${uid}`;
+    const reportKey = `${uid}:${pathname}`;
+
+    if (lastReportedKey.current === reportKey) return;
+
+    // Report once per browser session (and once again right after sign-in)
     try {
-      if (sessionStorage.getItem("piu_telemetry_sent")) return;
-      sessionStorage.setItem("piu_telemetry_sent", "1");
+      if (sessionStorage.getItem(sessionKey)) return;
+      sessionStorage.setItem(sessionKey, "1");
     } catch {
       // ignore restricted storage
     }
+    lastReportedKey.current = reportKey;
 
     let isCancelled = false;
 
@@ -79,10 +85,25 @@ export default function TelemetryCollector() {
               .connection?.effectiveType || undefined,
         };
 
+        // Attach auth token if logged in so telemetry links to user dossier
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (user?.id) {
+          try {
+            const { data } = await supabase.auth.getSession();
+            if (data.session?.access_token) {
+              headers.Authorization = `Bearer ${data.session.access_token}`;
+            }
+          } catch {
+            // ignore
+          }
+        }
+
         // Use non-blocking fetch with keepalive
         fetch("/api/telemetry", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify(payload),
           keepalive: true,
         }).catch(() => {
@@ -100,7 +121,7 @@ export default function TelemetryCollector() {
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [pathname]);
+  }, [pathname, user?.id]);
 
   return null;
 }

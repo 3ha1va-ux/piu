@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { PetListing, ListingTone, AnimalType } from "@/data/listings-types";
+import type { PetListing } from "@/data/listings-types";
+import EditListingModal from "@/components/EditListingModal";
 import { getListingDisplayId } from "@/lib/listingId";
 import { listingIconUrl } from "@/lib/listingMedia";
 
@@ -67,17 +68,8 @@ function AdminListingsContent() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // Editing state
+  // Editing state (uses shared full EditListingModal in admin mode)
   const [editingItem, setEditingItem] = useState<EnrichedListing | null>(null);
-  const [editForm, setEditForm] = useState({
-    name: "",
-    place: "",
-    tone: "lost" as ListingTone,
-    animal: "ძაღლი" as AnimalType,
-    contactPhone: "",
-    description: "",
-  });
-  const [isSaving, setIsSaving] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -262,39 +254,6 @@ function AdminListingsContent() {
   // Single Edit
   const openEditModal = (item: EnrichedListing) => {
     setEditingItem(item);
-    setEditForm({
-      name: item.name || "",
-      place: item.place || "",
-      tone: item.tone || "lost",
-      animal: item.animal || "ძაღლი",
-      contactPhone: item.contactPhone || "",
-      description: item.description || "",
-    });
-  };
-
-  const saveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingItem) return;
-    setIsSaving(true);
-    try {
-      const res = await fetch("/api/admin/listings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: editingItem.id,
-          updates: editForm,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "რედაქტირება ვერ მოხერხდა");
-      setEditingItem(null);
-      showToast("განცხადება წარმატებით განახლდა");
-      triggerReload();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "შეცდომა");
-    } finally {
-      setIsSaving(false);
-    }
   };
 
   // Single Delete
@@ -809,88 +768,18 @@ function AdminListingsContent() {
         </div>
       </div>
 
-      {/* Quick Edit Modal */}
+      {/* Full Unified Edit Modal (same familiar interface as Profile + Admin fields) */}
       {editingItem && (
-        <div
-          onClick={() => setEditingItem(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl space-y-4"
-          >
-            <h2 className="font-display text-lg font-bold text-[var(--ink)]">
-              განცხადების რედაქტირება
-            </h2>
-            <form onSubmit={saveEdit} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
-                  სახელი
-                </label>
-                <input
-                  value={editForm.name}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, name: e.target.value })
-                  }
-                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
-                  ლოკაცია
-                </label>
-                <input
-                  value={editForm.place}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, place: e.target.value })
-                  }
-                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
-                  ტელეფონი
-                </label>
-                <input
-                  value={editForm.contactPhone}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, contactPhone: e.target.value })
-                  }
-                  className="h-9 w-full rounded-xl border border-[var(--mist)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--ink-soft)] mb-1">
-                  აღწერა
-                </label>
-                <textarea
-                  rows={3}
-                  value={editForm.description}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, description: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-[var(--mist)] p-3 text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingItem(null)}
-                  className="rounded-xl border border-[var(--mist)] px-4 py-2 text-xs font-semibold cursor-pointer"
-                >
-                  გაუქმება
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="rounded-xl bg-[var(--moss)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--leaf)] disabled:opacity-50 cursor-pointer"
-                >
-                  {isSaving ? "ინახება..." : "შენახვა"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <EditListingModal
+          listing={editingItem}
+          mode="admin"
+          onClose={() => setEditingItem(null)}
+          onSaved={() => {
+            setEditingItem(null);
+            showToast("განცხადება წარმატებით განახლდა");
+            triggerReload();
+          }}
+        />
       )}
 
       {/* Single Delete Confirm Modal */}

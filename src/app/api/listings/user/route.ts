@@ -4,6 +4,17 @@ import { supabaseAdmin, dbRowToPetListing, type DbListingRow } from "@/lib/supab
 import { deleteUserListing, updateUserListing } from "@/lib/userListingsStore";
 import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
 import {
+  extractClientIp,
+  getAdminConfig,
+  isEmailBlocked,
+  isIpBlocked,
+} from "@/lib/adminConfigStore";
+import {
+  extractGeoFromRequest,
+  parseUaSimple,
+  recordUserTelemetryEvent,
+} from "@/lib/userTelemetry";
+import {
   MAX_PHOTO_UPLOAD_BYTES,
   processAdditionalListingPhotos,
 } from "@/lib/processListingPhotos";
@@ -48,6 +59,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "უნებართვო წვდომა" }, { status: 401 });
   }
 
+  const clientIp = extractClientIp(request);
+  const adminConfig = await getAdminConfig();
+  if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
+    return NextResponse.json(
+      { error: "თქვენი წვდომა შეზღუდულია ადმინისტრაციის მიერ." },
+      { status: 403 },
+    );
+  }
+
   try {
     const { data, error } = await supabaseAdmin
       .from("listings")
@@ -79,6 +99,15 @@ export async function PATCH(request: Request) {
   const user = await getAuthenticatedUser(request);
   if (!user) {
     return NextResponse.json({ error: "უნებართვო წვდომა" }, { status: 401 });
+  }
+
+  const clientIp = extractClientIp(request);
+  const adminConfig = await getAdminConfig();
+  if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
+    return NextResponse.json(
+      { error: "თქვენი წვდომა შეზღუდულია ადმინისტრაციის მიერ." },
+      { status: 403 },
+    );
   }
 
   try {
@@ -502,6 +531,23 @@ export async function PATCH(request: Request) {
       ? dbRowToPetListing(updatedRow as DbListingRow)
       : undefined;
 
+    const ua = request.headers.get("user-agent") || "";
+    const parsedUa = parseUaSimple(ua);
+    const geo = extractGeoFromRequest(request);
+    void recordUserTelemetryEvent({
+      userId: user.id,
+      ip: clientIp,
+      city: geo.city,
+      country: geo.country,
+      action: "edit_listing",
+      page: "/profile",
+      deviceType: parsedUa.deviceType,
+      os: parsedUa.os,
+      browser: parsedUa.browser,
+      userAgent: ua,
+      details: `რედაქტირება (${id})`,
+    });
+
     return NextResponse.json({
       ok: true,
       message: "განცხადება წარმატებით განახლდა",
@@ -521,6 +567,15 @@ export async function DELETE(request: Request) {
   const user = await getAuthenticatedUser(request);
   if (!user) {
     return NextResponse.json({ error: "უნებართვო წვდომა" }, { status: 401 });
+  }
+
+  const clientIp = extractClientIp(request);
+  const adminConfig = await getAdminConfig();
+  if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
+    return NextResponse.json(
+      { error: "თქვენი წვდომა შეზღუდულია ადმინისტრაციის მიერ." },
+      { status: 403 },
+    );
   }
 
   try {

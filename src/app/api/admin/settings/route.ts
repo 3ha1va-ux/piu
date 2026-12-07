@@ -45,6 +45,8 @@ export async function GET() {
       totalDemoCount: petListings.length,
       adminUsername: config.adminUsername || process.env.ADMIN_USER || "admin",
       hasCustomPassword: Boolean(config.adminPasswordHash),
+      blockedIps: config.blockedIps,
+      blockedEmails: config.blockedEmails,
       auditLog: config.auditLog,
       updatedAt: config.updatedAt || null,
       r2Enabled: isR2Enabled(),
@@ -69,11 +71,22 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as {
-      action?: "change_password" | "toggle_demo" | "hide_all_site" | "unhide_all_site";
+      action?:
+        | "change_password"
+        | "toggle_demo"
+        | "hide_all_site"
+        | "unhide_all_site"
+        | "block_ip"
+        | "unblock_ip"
+        | "block_email"
+        | "unblock_email";
       currentPassword?: string;
       newPassword?: string;
       newUsername?: string;
       hideDemoListings?: boolean;
+      ip?: string;
+      email?: string;
+      reason?: string;
     };
 
     const action = body?.action;
@@ -215,6 +228,118 @@ export async function POST(request: Request) {
         message: hide
           ? "ყველა განცხადება დაიმალა — საიტი სუფთაა გაშვებისთვის"
           : "ყველა დამალული განცხადება ისევ გამოჩნდა",
+      });
+    }
+
+    if (action === "block_ip") {
+      const ip = String(body.ip || "").trim();
+      const reason = String(body.reason || "").trim().slice(0, 140) || undefined;
+      if (!ip || ip.length < 3 || ip.length > 64 || /\s/.test(ip)) {
+        return NextResponse.json(
+          { error: "შეიყვანეთ სწორი IP მისამართი" },
+          { status: 400 },
+        );
+      }
+
+      await updateAdminConfig(
+        (cfg) => {
+          if (cfg.blockedIps.some((b) => b.ip === ip)) return cfg;
+          return {
+            ...cfg,
+            blockedIps: [
+              { ip, reason, blockedAt: new Date().toISOString() },
+              ...cfg.blockedIps,
+            ].slice(0, 500),
+          };
+        },
+        {
+          action: "IP დაბლოკვა",
+          details: reason ? `${ip} (${reason})` : ip,
+        },
+      );
+
+      return NextResponse.json({
+        ok: true,
+        message: `IP ${ip} დაიბლოკა`,
+      });
+    }
+
+    if (action === "unblock_ip") {
+      const ip = String(body.ip || "").trim();
+      if (!ip) {
+        return NextResponse.json({ error: "IP აუცილებელია" }, { status: 400 });
+      }
+
+      await updateAdminConfig(
+        (cfg) => ({
+          ...cfg,
+          blockedIps: cfg.blockedIps.filter((b) => b.ip !== ip),
+        }),
+        {
+          action: "IP განბლოკვა",
+          details: ip,
+        },
+      );
+
+      return NextResponse.json({
+        ok: true,
+        message: `IP ${ip} განიბლოკა`,
+      });
+    }
+
+    if (action === "block_email") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const reason = String(body.reason || "").trim().slice(0, 140) || undefined;
+      if (!email || !email.includes("@") || email.length > 160) {
+        return NextResponse.json(
+          { error: "შეიყვანეთ სწორი ელ-ფოსტა" },
+          { status: 400 },
+        );
+      }
+
+      await updateAdminConfig(
+        (cfg) => {
+          if (cfg.blockedEmails.some((b) => b.email === email)) return cfg;
+          return {
+            ...cfg,
+            blockedEmails: [
+              { email, reason, blockedAt: new Date().toISOString() },
+              ...cfg.blockedEmails,
+            ].slice(0, 500),
+          };
+        },
+        {
+          action: "ელ-ფოსტის დაბლოკვა",
+          details: reason ? `${email} (${reason})` : email,
+        },
+      );
+
+      return NextResponse.json({
+        ok: true,
+        message: `${email} დაიბლოკა`,
+      });
+    }
+
+    if (action === "unblock_email") {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!email) {
+        return NextResponse.json({ error: "ელ-ფოსტა აუცილებელია" }, { status: 400 });
+      }
+
+      await updateAdminConfig(
+        (cfg) => ({
+          ...cfg,
+          blockedEmails: cfg.blockedEmails.filter((b) => b.email !== email),
+        }),
+        {
+          action: "ელ-ფოსტის განბლოკვა",
+          details: email,
+        },
+      );
+
+      return NextResponse.json({
+        ok: true,
+        message: `${email} განიბლოკა`,
       });
     }
 

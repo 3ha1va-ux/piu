@@ -2,6 +2,12 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { createR2PresignedUploadUrl } from "@/lib/mediaStorage";
+import {
+  extractClientIp,
+  getAdminConfig,
+  isEmailBlocked,
+  isIpBlocked,
+} from "@/lib/adminConfigStore";
 
 export const runtime = "nodejs";
 
@@ -57,6 +63,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "სესია ვადაგასულია. გთხოვთ თავიდან შეხვიდეთ." },
         { status: 401 },
+      );
+    }
+
+    const clientIp = extractClientIp(request);
+    const adminConfig = await getAdminConfig();
+    if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
+      return NextResponse.json(
+        { error: "თქვენი წვდომა შეზღუდულია ადმინისტრაციის მიერ." },
+        { status: 403 },
       );
     }
 

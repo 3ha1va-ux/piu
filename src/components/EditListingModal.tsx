@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import type { PetListing, PetSex, TriState } from "@/data/listings-types";
+import type {
+  AnimalType,
+  ListingTone,
+  PetListing,
+  PetSex,
+  TriState,
+} from "@/data/listings-types";
 import { findNearestLocalPlace } from "@/data/georgiaPlaces";
 import { preparePhoto, TRI_STATE_OPTIONS } from "@/lib/listingForm";
 import { supabase } from "@/lib/supabase";
@@ -215,18 +221,24 @@ const COPY: Record<
 
 export default function EditListingModal({
   listing,
+  mode = "user",
   onClose,
   onSaved,
 }: {
   listing: PetListing;
+  mode?: "user" | "admin";
   onClose: () => void;
   onSaved: (updated: PetListing) => void;
 }) {
-  const { locale, t, sexLabel, triStateLabel } = useI18n();
+  const { locale, t, sexLabel, triStateLabel, toneLabel, animalLabel } = useI18n();
+  const isAdmin = mode === "admin";
   const copy = COPY[locale];
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<EditTab>("details");
+  const [tone, setTone] = useState<ListingTone>(listing.tone || "lost");
+  const [animal, setAnimal] = useState<AnimalType>(listing.animal || "ძაღლი");
+  const [status, setStatus] = useState<string>(listing.status || "active");
   const [name, setName] = useState(
     listing.name === "უცნობი" ? "" : listing.name || "",
   );
@@ -376,7 +388,7 @@ export default function EditListingModal({
       setError(copy.errPhone);
       return;
     }
-    if (listing.tone === "gift" && !name.trim()) {
+    if (tone === "gift" && !name.trim()) {
       setTab("details");
       setError(copy.errName);
       return;
@@ -396,13 +408,17 @@ export default function EditListingModal({
       setSaving(true);
       setError(null);
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      let authHeaders: Record<string, string> = {};
+      if (!isAdmin) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-      if (!session?.access_token) {
-        setError(copy.errSession);
-        return;
+        if (!session?.access_token) {
+          setError(copy.errSession);
+          return;
+        }
+        authHeaders = { Authorization: `Bearer ${session.access_token}` };
       }
 
       const keptUrls: string[] = [];
@@ -426,8 +442,13 @@ export default function EditListingModal({
 
       const fd = new FormData();
       fd.set("id", listing.id);
+      if (isAdmin) {
+        fd.set("tone", tone);
+        fd.set("animal", animal);
+        fd.set("status", status);
+      }
       fd.set("name", name.trim() || "უცნობი");
-      fd.set("reward", listing.tone === "lost" ? reward.trim() : "");
+      fd.set("reward", tone === "lost" ? reward.trim() : "");
       fd.set("contactPhone", cleanPhone);
       fd.set("contactName", contactName.trim());
       fd.set("contactSocial", contactSocial.trim());
@@ -449,11 +470,10 @@ export default function EditListingModal({
         fd.append("newPhotos", f);
       }
 
-      const res = await fetch("/api/listings/user", {
+      const endpoint = isAdmin ? "/api/admin/listings" : "/api/listings/user";
+      const res = await fetch(endpoint, {
         method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
+        headers: authHeaders,
         body: fd,
       });
 
@@ -552,11 +572,87 @@ export default function EditListingModal({
             {/* TAB 1: Details & Contact */}
             {tab === "details" && (
               <div className="space-y-3.5">
+                {isAdmin && (
+                  <div className="rounded-2xl border border-moss/15 bg-paper/50 p-3.5 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
+                          სტატუსი (ტიპი)
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(["lost", "found", "gift"] as ListingTone[]).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setTone(opt)}
+                              className={`h-9 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                tone === opt
+                                  ? "border-moss bg-moss text-white"
+                                  : "border-moss/15 bg-white text-ink hover:bg-paper"
+                              }`}
+                            >
+                              {toneLabel(opt)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
+                          ცხოველი
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {(["ძაღლი", "კატა"] as AnimalType[]).map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setAnimal(opt)}
+                              className={`h-9 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                animal === opt
+                                  ? "border-moss bg-moss text-white"
+                                  : "border-moss/15 bg-white text-ink hover:bg-paper"
+                              }`}
+                            >
+                              {animalLabel(opt)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
+                        ხილვადობა / მდგომარეობა
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {[
+                          { v: "active", label: "ხილული (აქტიური)" },
+                          { v: "hidden", label: "დამალული" },
+                          { v: "resolved", label: "ნაპოვნია" },
+                          { v: "adopted", label: "გაჩუქდა" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => setStatus(opt.v)}
+                            className={`h-8 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                              status === opt.v
+                                ? "border-moss bg-moss text-white"
+                                : "border-moss/15 bg-white text-ink-soft hover:text-ink"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--ink)] mb-1">
                       {copy.nameLabel}{" "}
-                      {listing.tone !== "gift" && (
+                      {tone !== "gift" && (
                         <span className="font-normal text-[var(--ink-soft)]">
                           {copy.nameOptional}
                         </span>
@@ -685,7 +781,7 @@ export default function EditListingModal({
                       className="h-10 w-full rounded-xl border border-[var(--mist)] bg-white px-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)]"
                     />
                   </div>
-                  {listing.tone === "lost" && (
+                  {tone === "lost" && (
                     <div>
                       <label className="block text-xs font-semibold text-[var(--ink)] mb-1">
                         {copy.rewardLabel}
