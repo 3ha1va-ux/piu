@@ -33,6 +33,13 @@ function isIpLockedOut(ip: string): boolean {
 
 function recordFailedAttempt(ip: string): void {
   const now = Date.now();
+  if (failedAttemptsByIp.size > 1500) {
+    for (const [k, list] of failedAttemptsByIp.entries()) {
+      const fresh = list.filter((ts) => now - ts < WINDOW_MS);
+      if (fresh.length === 0) failedAttemptsByIp.delete(k);
+      else failedAttemptsByIp.set(k, fresh);
+    }
+  }
   const recent = (failedAttemptsByIp.get(ip) ?? []).filter(
     (ts) => now - ts < WINDOW_MS,
   );

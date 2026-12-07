@@ -106,21 +106,17 @@ export function recordVisitorSession(session: Omit<VisitorSession, "id" | "creat
   else if (session.deviceType === "tablet") store.deviceCounts.tablet += 1;
   else store.deviceCounts.desktop += 1;
 
-  // Aggregate browser
-  const b = session.browser || "სხვა";
-  store.browserCounts[b] = (store.browserCounts[b] || 0) + 1;
+  const incCapped = (record: Record<string, number>, key: string, maxKeys: number) => {
+    if (Object.prototype.hasOwnProperty.call(record, key) || Object.keys(record).length < maxKeys) {
+      record[key] = (record[key] || 0) + 1;
+    }
+  };
 
-  // Aggregate OS
-  const o = session.os || "სხვა";
-  store.osCounts[o] = (store.osCounts[o] || 0) + 1;
-
-  // Aggregate Resolution
-  const r = session.screenResolution || "უცნობი";
-  store.resolutionCounts[r] = (store.resolutionCounts[r] || 0) + 1;
-
-  // Aggregate Page
-  const p = session.page || "/";
-  store.pageCounts[p] = (store.pageCounts[p] || 0) + 1;
+  // Aggregate browser, OS, resolution, and page (capped against random-key RAM bloat)
+  incCapped(store.browserCounts, session.browser || "სხვა", 40);
+  incCapped(store.osCounts, session.os || "სხვა", 40);
+  incCapped(store.resolutionCounts, session.screenResolution || "უცნობი", 120);
+  incCapped(store.pageCounts, session.page || "/", 250);
 
   persistTelemetry(store);
   return newSession;

@@ -384,7 +384,7 @@ export default function SearchConsole({
     return (
       <div
         ref={rootRef}
-        className="relative w-full md:w-[260px] lg:w-[300px]"
+        className="w-full md:relative md:w-[260px] lg:w-[300px]"
       >
         <div className="relative flex h-[42px] w-full items-center rounded-xl border border-ink/10 bg-white/95 shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition-all hover:border-moss/25 focus-within:border-moss focus-within:bg-white focus-within:shadow-[0_8px_28px_rgba(31,74,58,0.18)]">
           <span
@@ -421,7 +421,7 @@ export default function SearchConsole({
               if (places[0]) handleSelectPlace(places[0]);
             }}
             className={`h-full w-full rounded-xl bg-transparent pl-9 text-[13px] font-medium text-ink placeholder:text-ink-soft/75 outline-none ${
-              q ? "pr-8" : "pr-9"
+              q ? "pr-8" : "pr-3 md:pr-9"
             }`}
           />
           {q ? (
@@ -456,10 +456,13 @@ export default function SearchConsole({
               href="/dzieba"
               title={t.nav.detailedSearch}
               aria-label={t.nav.detailedSearch}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-lg text-ink-soft/75 transition hover:bg-paper hover:text-moss"
+              className="hidden md:flex absolute right-1.5 top-1/2 -translate-y-1/2 h-7 w-7 items-center justify-center rounded-lg text-ink-soft/75 transition hover:bg-paper hover:text-moss"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 6h18M6 12h12m-9 6h6" />
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />
+                <circle cx="9" cy="7" r="2" fill="white" />
+                <circle cx="15" cy="12" r="2" fill="white" />
+                <circle cx="10" cy="17" r="2" fill="white" />
               </svg>
             </Link>
           )}

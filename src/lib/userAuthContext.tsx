@@ -281,23 +281,49 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
   const sendEmailLink = useCallback(async (email: string) => {
     try {
       setAuthError(null);
+      const a = getDictionary(locale).auth;
       const cleanEmail = email.trim().toLowerCase();
       if (!EMAIL_REGEX.test(cleanEmail)) {
-        return { ok: false, error: getDictionary(locale).auth.errInvalidEmail };
+        return { ok: false, error: a.errInvalidEmail };
       }
 
       const emailRedirectTo = saveReturnPath();
 
-      const { error } = await supabase.auth.signInWithOtp({
-        email: cleanEmail,
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo,
-        },
+      const res = await fetch("/api/auth/send-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          redirectTo: emailRedirectTo,
+        }),
       });
 
-      if (error) {
-        return { ok: false, error: translateAuthError(error.message, locale) };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        if (data.code === "email_daily_limit") {
+          return { ok: false, error: a.errEmailDailyLimit };
+        }
+        if (data.code === "ip_rate_limit") {
+          return { ok: false, error: a.errIpRateLimit };
+        }
+        if (data.code === "cooldown_60s") {
+          return { ok: false, error: a.errWait60 };
+        }
+        if (data.code === "blocked") {
+          return { ok: false, error: a.errBlocked };
+        }
+        if (data.code === "invalid_email") {
+          return { ok: false, error: a.errInvalidEmail };
+        }
+        return {
+          ok: false,
+          error: translateAuthError(data.error || a.errSendFailed, locale),
+        };
       }
 
       return { ok: true };

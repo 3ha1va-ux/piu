@@ -165,7 +165,10 @@ export default function AdminShell({ children }: AdminShellProps) {
             {/* Navigation Links */}
             <nav className="space-y-1.5">
               {navItems.map((item) => {
-                const isActive = pathname === item.href;
+                const isActive =
+                  item.href === "/admin"
+                    ? pathname === "/admin"
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
                 return (
                   <Link
                     key={item.href}

@@ -8,14 +8,6 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export function checkAdminCredentials(user: string, pass: string): boolean {
-  const expectedUser = process.env.ADMIN_USER || "admin";
-  const expectedPass = process.env.ADMIN_PASSWORD || "piu2026";
-
-  if (!user || !pass) return false;
-  return user === expectedUser && pass === expectedPass;
-}
-
 export async function createSessionToken(username: string): Promise<string> {
   const secretKey = getSecretKey();
   return await new SignJWT({ user: username, role: "admin" })

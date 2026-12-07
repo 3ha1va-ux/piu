@@ -64,9 +64,6 @@ const PetMap = dynamic(() => import("@/components/PetMap"), {
   ),
 });
 
-const ALL_TONES: ListingTone[] = ["lost", "gift", "found"];
-const ALL_ANIMALS: AnimalType[] = ["ძაღლი", "კატა"];
-
 const TONE_OPTIONS: { value: ListingTone; label: string }[] = [
   { value: "lost", label: "დაკარგული" },
   { value: "gift", label: "ჩუქდება" },
@@ -269,9 +266,8 @@ export default function MapExperience() {
   const showAvatarImage = Boolean(
     user?.avatarUrl && failedAvatarUrl !== user.avatarUrl,
   );
-  const [toneFilters, setToneFilters] = useState<ListingTone[]>([...ALL_TONES]);
-  const [animalFilters, setAnimalFilters] =
-    useState<AnimalType[]>([...ALL_ANIMALS]);
+  const [toneFilters, setToneFilters] = useState<ListingTone[]>([]);
+  const [animalFilters, setAnimalFilters] = useState<AnimalType[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [placeTarget, setPlaceTarget] = useState<PlaceTarget | null>(null);
@@ -306,9 +302,7 @@ export default function MapExperience() {
     clustersRef.current = clusters;
   }, [clusters]);
 
-  const filtersRestricted =
-    (toneFilters.length > 0 && toneFilters.length < ALL_TONES.length) ||
-    (animalFilters.length > 0 && animalFilters.length < ALL_ANIMALS.length);
+  const filtersRestricted = toneFilters.length > 0 || animalFilters.length > 0;
 
   const applyFocusListing = useCallback(
     (listing: PetListing, options?: { pan?: boolean }) => {
@@ -615,17 +609,14 @@ export default function MapExperience() {
             sidebarOpen ? "md:pl-[21rem]" : "md:pl-6"
           }`}
         >
-          <div className="pointer-events-auto flex items-center gap-2 md:justify-end">
-            {/* Mobile Brand + Menu Trigger */}
+          <div className="pointer-events-auto relative flex items-center gap-2 md:justify-end">
+            {/* Mobile Brand — traditional Home / Refresh button */}
             <button
               type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-ink/10 bg-white/95 px-3 font-[family-name:var(--font-display)] text-base font-semibold tracking-tight text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white md:hidden"
-              aria-label="მენიუს გახსნა"
+              onClick={resetToHome}
+              className="inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-ink/10 bg-white/95 px-2.5 font-[family-name:var(--font-display)] text-[15px] font-bold tracking-tight text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white active:scale-[0.97] cursor-pointer md:hidden"
+              aria-label="piu.ge — მთავარი გვერდის განახლება"
             >
-              <svg className="h-4 w-4 text-moss" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/logo.png"
@@ -643,6 +634,19 @@ export default function MapExperience() {
                 onSelectPlace={selectPlace}
               />
             </div>
+
+            {/* Mobile Hamburger Menu Button (top-right, standard web/app pattern) */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-ink/10 bg-white/95 text-ink shadow-[0_6px_24px_rgba(20,32,28,0.12)] backdrop-blur-md transition hover:bg-white hover:text-moss active:scale-[0.97] cursor-pointer md:hidden"
+              aria-label={t.nav.menu}
+              aria-expanded={mobileMenuOpen}
+            >
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.1} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
 
             {/* Desktop Saved Favorites Button (42px height) */}
             <button
@@ -888,8 +892,8 @@ export default function MapExperience() {
                 <button
                   type="button"
                   onClick={() => {
-                    setToneFilters([...ALL_TONES]);
-                    setAnimalFilters([...ALL_ANIMALS]);
+                    setToneFilters([]);
+                    setAnimalFilters([]);
                     handleSelect(null);
                   }}
                   className="font-semibold text-moss hover:underline cursor-pointer"
@@ -1162,11 +1166,14 @@ export default function MapExperience() {
               <NavIcon>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                   <path
-                    d="M4 6h16M7 12h10M10 18h4"
+                    d="M4 7h16M4 12h16M4 17h16"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="1.9"
                     strokeLinecap="round"
                   />
+                  <circle cx="9" cy="7" r="2.2" fill="white" stroke="currentColor" strokeWidth="1.9" />
+                  <circle cx="15" cy="12" r="2.2" fill="white" stroke="currentColor" strokeWidth="1.9" />
+                  <circle cx="10" cy="17" r="2.2" fill="white" stroke="currentColor" strokeWidth="1.9" />
                 </svg>
               </NavIcon>
               {t.nav.filter}

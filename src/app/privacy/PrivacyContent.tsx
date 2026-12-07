@@ -46,7 +46,7 @@ const COPY: Record<Locale, PrivacyCopy> = {
     section2Items: [
       {
         lead: "ავტორიზაცია:",
-        body: "ელფოსტის მისამართი (Google ან ერთჯერადი კოდი) საკუთარი განცხადებების სამართავად და სპამის პრევენციისთვის.",
+        body: "ელფოსტის მისამართი (Google ან ელფოსტაზე გაგზავნილი ერთჯერადი ბმული) საკუთარი განცხადებების სამართავად და სპამის პრევენციისთვის.",
       },
       {
         lead: "განცხადების კონტაქტი:",
@@ -84,7 +84,7 @@ const COPY: Record<Locale, PrivacyCopy> = {
     section2Items: [
       {
         lead: "Authentication:",
-        body: "Your email address (via Google or a one-time code) to manage your listings and prevent spam.",
+        body: "Your email address (via Google or a one-time sign-in link) to manage your listings and prevent spam.",
       },
       {
         lead: "Listing contact details:",
@@ -122,7 +122,7 @@ const COPY: Record<Locale, PrivacyCopy> = {
     section2Items: [
       {
         lead: "Авторизация:",
-        body: "Адрес электронной почты (через Google или одноразовый код) для управления вашими объявлениями и защиты от спама.",
+        body: "Адрес электронной почты (через Google или одноразовую ссылку для входа) для управления вашими объявлениями и защиты от спама.",
       },
       {
         lead: "Контакты объявления:",

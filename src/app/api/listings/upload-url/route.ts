@@ -22,6 +22,13 @@ const uploadHistory = new Map<string, number[]>();
 
 function isRateLimited(userId: string): boolean {
   const now = Date.now();
+  if (uploadHistory.size > 1500) {
+    for (const [k, list] of uploadHistory.entries()) {
+      const fresh = list.filter((ts) => now - ts < RATE_WINDOW_MS);
+      if (fresh.length === 0) uploadHistory.delete(k);
+      else uploadHistory.set(k, fresh);
+    }
+  }
   const prev = uploadHistory.get(userId) ?? [];
   const recent = prev.filter((ts) => now - ts < RATE_WINDOW_MS);
   if (recent.length >= MAX_UPLOADS_PER_WINDOW) {

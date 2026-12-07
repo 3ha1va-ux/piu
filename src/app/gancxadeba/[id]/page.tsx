@@ -37,7 +37,11 @@ export async function generateMetadata({
   const description =
     listing.description ||
     `${markerCaption(listing.animal, listing.tone)} — ${listing.place}. დაეხმარეთ პატრონთან დაბრუნებაში!`;
-  const rawPhoto = listing.photoUrls?.[0] || listing.photoIconUrl;
+  const coverIdx = listing.mainPhotoIndex ?? 0;
+  const rawPhoto =
+    listing.photoUrls?.[coverIdx] ||
+    listing.photoUrls?.[0] ||
+    listing.photoIconUrl;
   const photoUrl = rawPhoto
     ? rawPhoto.startsWith("http")
       ? rawPhoto
@@ -81,6 +85,11 @@ export default async function ListingDetailPage({ params }: PageProps) {
   const listing = await getListingById(decodeURIComponent(id));
   if (!listing) notFound();
 
+  const coverPhoto =
+    listing.photoUrls?.[listing.mainPhotoIndex ?? 0] ||
+    listing.photoUrls?.[0] ||
+    listing.photoIconUrl;
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "ItemPage",
@@ -88,7 +97,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
     description:
       listing.description ||
       `${listing.kind} ${listing.animal} — ${listing.place}`,
-    image: listing.photoUrls?.[0] || listing.photoIconUrl,
+    image: coverPhoto,
     mainEntity: {
       "@type": "Thing",
       name: listing.name,

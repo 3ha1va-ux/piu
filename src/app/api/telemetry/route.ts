@@ -58,25 +58,31 @@ export async function POST(request: Request) {
         ? "mobile"
         : "desktop";
 
-    const asString = (val: unknown, fallback: string): string =>
-      typeof val === "string" && val.trim() ? val : fallback;
+    const asString = (val: unknown, fallback: string, maxLen = 80): string =>
+      typeof val === "string" && val.trim() ? val.trim().slice(0, maxLen) : fallback;
 
     const session = recordVisitorSession({
-      ip: rawIp,
+      ip: rawIp.slice(0, 64),
       deviceType,
-      screenResolution: asString(body.screenResolution, "უცნობი"),
-      viewport: asString(body.viewport, "უცნობი"),
-      browser: asString(body.browser, uaBrowser),
-      os: asString(body.os, uaOs),
-      language: asString(body.language, "ka"),
-      batteryLevel: typeof body.batteryLevel === "number" ? body.batteryLevel : null,
+      screenResolution: asString(body.screenResolution, "უცნობი", 32),
+      viewport: asString(body.viewport, "უცნობი", 32),
+      browser: asString(body.browser, uaBrowser, 40),
+      os: asString(body.os, uaOs, 40),
+      language: asString(body.language, "ka", 24),
+      batteryLevel:
+        typeof body.batteryLevel === "number" &&
+        Number.isFinite(body.batteryLevel) &&
+        body.batteryLevel >= 0 &&
+        body.batteryLevel <= 100
+          ? Math.round(body.batteryLevel)
+          : null,
       batteryCharging: typeof body.batteryCharging === "boolean" ? body.batteryCharging : null,
       batteryProtected: Boolean(body.batteryProtected),
-      page: asString(body.page, "/"),
-      referrer: asString(body.referrer, "direct"),
+      page: asString(body.page, "/", 120),
+      referrer: asString(body.referrer, "direct", 120),
       connectionType:
         typeof body.connectionType === "string" && body.connectionType.trim()
-          ? body.connectionType
+          ? body.connectionType.trim().slice(0, 24)
           : undefined,
     });
 

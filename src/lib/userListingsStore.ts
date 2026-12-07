@@ -384,18 +384,22 @@ function writeViewsMap(map: Record<string, number>) {
 }
 
 export async function incrementListingViews(id: string): Promise<number> {
-  // For real Supabase user listings (any non-demo ID), read the true DB count
-  // first so serverless cold starts never overwrite accumulated views back to 1.
+  // For real Supabase user listings (any non-demo ID), verify existence first
+  // so bogus/random IDs never bloat memory or trigger pointless DB writes.
   if (!isDemoListingId(id)) {
     try {
-      const { data } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from("listings")
         .select("views")
         .eq("id", id)
-        .single();
+        .maybeSingle();
+
+      if (error || !data) {
+        return 0;
+      }
 
       const dbCurrent =
-        typeof data?.views === "number" && Number.isFinite(data.views)
+        typeof data.views === "number" && Number.isFinite(data.views)
           ? data.views
           : 0;
       const nextViews = dbCurrent + 1;
@@ -418,7 +422,7 @@ export async function incrementListingViews(id: string): Promise<number> {
 
       return nextViews;
     } catch {
-      // Fall through to local fallback on transient DB error
+      return 0;
     }
   }
 
