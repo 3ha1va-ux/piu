@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/lib/supabase";
 import {
   extractClientIp,
   getAdminConfig,
   isEmailBlocked,
   isIpBlocked,
 } from "@/lib/adminConfigStore";
+import {
+  extractGeoFromRequest,
+  parseUaSimple,
+  recordUserTelemetryEvent,
+} from "@/lib/userTelemetry";
 
 export const runtime = "nodejs";
 
@@ -239,6 +245,37 @@ export async function POST(request: Request) {
     // Record successful send in both Email and IP sliding windows
     recordTimestamp(store.byEmail, cleanEmail, now);
     recordTimestamp(store.byIp, ip, now);
+
+    // Also attach IP/GeoIP/UA to the user's dossier right at signup request time
+    try {
+      const { data: listData } = await supabaseAdmin.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      const matchedUser = listData?.users?.find(
+        (u) => (u.email || "").toLowerCase() === cleanEmail,
+      );
+      if (matchedUser?.id) {
+        const ua = request.headers.get("user-agent") || "";
+        const parsedUa = parseUaSimple(ua);
+        const geo = extractGeoFromRequest(request);
+        await recordUserTelemetryEvent({
+          userId: matchedUser.id,
+          ip,
+          city: geo.city,
+          country: geo.country,
+          action: "visit",
+          page: "/auth/email-link",
+          deviceType: parsedUa.deviceType,
+          os: parsedUa.os,
+          browser: parsedUa.browser,
+          userAgent: ua,
+          details: "მოითხოვა ელფოსტის შესვლის ბმული",
+        });
+      }
+    } catch {
+      // non-blocking
+    }
 
     return NextResponse.json({
       ok: true,

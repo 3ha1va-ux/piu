@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import type {
   AnimalType,
@@ -326,22 +326,28 @@ export async function POST(request: Request) {
       // ignore
     }
 
-    // Record server-side IP, GeoIP, and UA on listing creation
+    // Record server-side IP, GeoIP, and UA reliably after sending response
     const ua = request.headers.get("user-agent") || "";
     const parsedUa = parseUaSimple(ua);
     const geo = extractGeoFromRequest(request);
-    void recordUserTelemetryEvent({
-      userId,
-      ip: clientIp,
-      city: geo.city,
-      country: geo.country,
-      action: "create_listing",
-      page: "/gancxadeba",
-      deviceType: parsedUa.deviceType,
-      os: parsedUa.os,
-      browser: parsedUa.browser,
-      userAgent: ua,
-      details: `${payload.name} (${listing.id})`,
+    after(async () => {
+      try {
+        await recordUserTelemetryEvent({
+          userId,
+          ip: clientIp,
+          city: geo.city,
+          country: geo.country,
+          action: "create_listing",
+          page: "/gancxadeba",
+          deviceType: parsedUa.deviceType,
+          os: parsedUa.os,
+          browser: parsedUa.browser,
+          userAgent: ua,
+          details: `${payload.name} (${listing.id})`,
+        });
+      } catch {
+        // non-blocking
+      }
     });
 
     return NextResponse.json({ listing }, { status: 201 });

@@ -8,6 +8,7 @@ import type { ListingTone, PetListing } from "@/data/listings-types";
 import { useFavorites } from "@/lib/favorites";
 import { getListingDisplayId } from "@/lib/listingId";
 import { resolveSocialContact, splitTextWithLinks } from "@/lib/socialLink";
+import { trackMetaPixelEvent, trackSiteAction } from "@/lib/trackAction";
 import { toneColor } from "@/lib/markerStyles";
 import { useI18n, type Locale } from "@/lib/i18n";
 
@@ -249,6 +250,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           ? `${window.location.origin}/gancxadeba/${encodeURIComponent(listing.id)}`
           : shareUrl;
       await navigator.clipboard.writeText(urlToCopy);
+      trackSiteAction("share_click");
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -717,6 +719,10 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (
           <a
             href={`tel:${listing.contactPhone.replace(/[^+\d]/g, "")}`}
+            onClick={() => {
+              trackSiteAction("call_click");
+              trackMetaPixelEvent("Contact", { content_name: listing.id });
+            }}
             className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-xl bg-moss px-5 text-sm font-semibold text-white transition hover:bg-leaf"
           >
             {t.detail.callBtn} · {listing.contactPhone}
@@ -739,7 +745,10 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
           </Link>
           <button
             type="button"
-            onClick={() => setPosterOpen(true)}
+            onClick={() => {
+              trackSiteAction("poster_open");
+              setPosterOpen(true);
+            }}
             className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-moss/20 bg-white px-3 sm:px-3.5 text-xs sm:text-sm font-semibold text-ink transition hover:bg-paper active:scale-95 touch-manipulation cursor-pointer"
             title={copy.posterTitle}
           >
@@ -752,6 +761,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
             href={`https://www.google.com/maps/dir/?api=1&destination=${listing.lat},${listing.lng}`}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => trackSiteAction("route_click")}
             className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50/80 hover:bg-blue-100 px-3 sm:px-3.5 text-xs sm:text-sm font-semibold text-blue-900 transition"
             title={t.map.routeTitle}
           >
@@ -775,6 +785,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackSiteAction("share_click")}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#1877F2] px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-105 active:scale-[0.98]"
               title={copy.shareFacebook}
             >
@@ -786,6 +797,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
 
             <a
               href={`viber://forward?text=${encodeURIComponent(shareText + " " + shareUrl)}`}
+              onClick={() => trackSiteAction("share_click")}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#7360F2] px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-105 active:scale-[0.98]"
               title={copy.shareViber}
             >
@@ -799,6 +811,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + " " + shareUrl)}`}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackSiteAction("share_click")}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:brightness-105 active:scale-[0.98]"
               title={copy.shareWhatsapp}
             >

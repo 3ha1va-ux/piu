@@ -4,6 +4,7 @@ import { LanguageProvider } from "@/lib/i18n";
 import { UserAuthProvider } from "@/lib/userAuthContext";
 import AuthModal from "@/components/auth/AuthModal";
 import TelemetryCollector from "@/components/TelemetryCollector";
+import MetaPixel from "@/components/MetaPixel";
 import "./globals.css";
 
 const body = Noto_Sans_Georgian({
@@ -113,6 +114,7 @@ export default function RootLayout({
             {children}
             <AuthModal />
             <TelemetryCollector />
+            <MetaPixel />
           </UserAuthProvider>
         </LanguageProvider>
       </body>

@@ -28,6 +28,7 @@ import {
   loadListingDraftMedia,
   saveListingDraftMedia,
 } from "@/lib/listingDraftStorage";
+import { trackMetaPixelEvent } from "@/lib/trackAction";
 
 type PlaceSuggestion = {
   label: string;
@@ -1149,17 +1150,29 @@ export default function CreateListingForm() {
             return;
           }
           body.set("videoUrl", uploadMeta.publicUrl);
-        } else if (uploadUrlRes.status === 429) {
+        } else if (
+          uploadUrlRes.status === 400 ||
+          uploadUrlRes.status === 401 ||
+          uploadUrlRes.status === 403 ||
+          uploadUrlRes.status === 429
+        ) {
           const errJson = (await uploadUrlRes.json().catch(() => null)) as {
             error?: string;
           } | null;
           setError(errJson?.error || copy.errVideoUpload);
           return;
-        } else if (form.video.size <= 3_500_000) {
-          body.set("video", form.video);
         } else {
-          setError(copy.errVideoTooLargeFallback);
-          return;
+          const isLocalDev =
+            typeof window !== "undefined" &&
+            (window.location.hostname === "localhost" ||
+              window.location.hostname === "127.0.0.1");
+          const fallbackLimit = isLocalDev ? 20_000_000 : 3_500_000;
+          if (form.video.size <= fallbackLimit) {
+            body.set("video", form.video);
+          } else {
+            setError(copy.errVideoTooLargeFallback);
+            return;
+          }
         }
       }
 
@@ -1195,6 +1208,9 @@ export default function CreateListingForm() {
 
       clearListingDraft();
       setRestoredNotice(false);
+      trackMetaPixelEvent("Lead", {
+        content_category: form.tone || "listing",
+      });
       setDoneId(data.listing.id);
     } catch {
       setError(copy.errNetwork);

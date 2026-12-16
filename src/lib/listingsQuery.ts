@@ -63,12 +63,12 @@ export async function queryListings(params: {
     );
   }
 
-  const matched = [...userMatched, ...demoMatched];
+  const matched = [...userMatched, ...withDemoPhotosList(demoMatched)];
   const totalMatched = matched.length;
   return {
     totalMatched,
     mode: "points",
-    items: withDemoPhotosList(matched),
+    items: matched,
     clusters: [],
   };
 }

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
 import { deleteUserListing, updateUserListing } from "@/lib/userListingsStore";
@@ -534,18 +534,24 @@ export async function PATCH(request: Request) {
     const ua = request.headers.get("user-agent") || "";
     const parsedUa = parseUaSimple(ua);
     const geo = extractGeoFromRequest(request);
-    void recordUserTelemetryEvent({
-      userId: user.id,
-      ip: clientIp,
-      city: geo.city,
-      country: geo.country,
-      action: "edit_listing",
-      page: "/profile",
-      deviceType: parsedUa.deviceType,
-      os: parsedUa.os,
-      browser: parsedUa.browser,
-      userAgent: ua,
-      details: `რედაქტირება (${id})`,
+    after(async () => {
+      try {
+        await recordUserTelemetryEvent({
+          userId: user.id,
+          ip: clientIp,
+          city: geo.city,
+          country: geo.country,
+          action: "edit_listing",
+          page: "/profile",
+          deviceType: parsedUa.deviceType,
+          os: parsedUa.os,
+          browser: parsedUa.browser,
+          userAgent: ua,
+          details: `რედაქტირება (${id})`,
+        });
+      } catch {
+        // non-blocking
+      }
     });
 
     return NextResponse.json({

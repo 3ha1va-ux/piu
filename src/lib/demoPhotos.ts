@@ -121,7 +121,7 @@ export function withDemoDetails(listing: PetListing): PetListing {
     reward:
       listing.reward ??
       (listing.tone === "lost"
-        ? pick(seed, ["50 ლარი", "100 ლარი", "მადლობა", "200 ლარი"], 6)
+        ? pick(seed, ["50 ლარი", "100 ლარი", undefined, "200 ლარი"], 6)
         : undefined),
     eventDate: listing.eventDate ?? demoDate(seed, 3),
     createdAt: listing.createdAt ?? demoDate(seed, 1),

@@ -5,29 +5,95 @@ import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useUserAuth } from "@/lib/userAuthContext";
 
+const VISITOR_ID_KEY = "piu_vid_v1";
+const SESSION_ATTRIB_KEY = "piu_attrib_v1";
+
+function getOrCreateVisitorId(): string {
+  try {
+    const existing = localStorage.getItem(VISITOR_ID_KEY);
+    if (existing && existing.length >= 8) return existing;
+    const generated =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+        : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(VISITOR_ID_KEY, generated);
+    return generated;
+  } catch {
+    return "";
+  }
+}
+
+function resolveSessionAttribution(): {
+  utmSource?: string;
+  utmCampaign?: string;
+  referrer: string;
+} {
+  let utmSource: string | undefined;
+  let utmCampaign: string | undefined;
+  let referrer = document.referrer || "direct";
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawSource = params.get("utm_source")?.trim();
+    const rawCampaign = params.get("utm_campaign")?.trim();
+    const fbclid = params.get("fbclid");
+    const gclid = params.get("gclid");
+    const ttclid = params.get("ttclid");
+
+    if (rawSource) utmSource = rawSource;
+    else if (fbclid) utmSource = "facebook";
+    else if (gclid) utmSource = "google";
+    else if (ttclid) utmSource = "tiktok";
+
+    if (rawCampaign) utmCampaign = rawCampaign;
+
+    const cachedRaw = sessionStorage.getItem(SESSION_ATTRIB_KEY);
+    if (utmSource || utmCampaign || (referrer && referrer !== "direct" && !referrer.includes(window.location.hostname))) {
+      sessionStorage.setItem(
+        SESSION_ATTRIB_KEY,
+        JSON.stringify({ utmSource, utmCampaign, referrer }),
+      );
+    } else if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw) as {
+        utmSource?: string;
+        utmCampaign?: string;
+        referrer?: string;
+      };
+      utmSource = utmSource || parsed.utmSource;
+      utmCampaign = utmCampaign || parsed.utmCampaign;
+      if ((!referrer || referrer === "direct") && parsed.referrer) {
+        referrer = parsed.referrer;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return { utmSource, utmCampaign, referrer };
+}
+
 export default function TelemetryCollector() {
   const pathname = usePathname();
   const { user } = useUserAuth();
-  const lastReportedKey = useRef<string | null>(null);
+  const lastSentRef = useRef<{ key: string; at: number } | null>(null);
 
   useEffect(() => {
-    // Do not track admin dashboard visits to keep user stats clean
+    // Do not track admin dashboard visits to keep visitor stats clean
     if (pathname.startsWith("/admin")) return;
 
     const uid = user?.id || "anon";
-    const sessionKey = `piu_telemetry_sent_${uid}`;
     const reportKey = `${uid}:${pathname}`;
+    const now = Date.now();
 
-    if (lastReportedKey.current === reportKey) return;
-
-    // Report once per browser session (and once again right after sign-in)
-    try {
-      if (sessionStorage.getItem(sessionKey)) return;
-      sessionStorage.setItem(sessionKey, "1");
-    } catch {
-      // ignore restricted storage
+    // Prevent StrictMode / rapid duplicate sends for the exact same page + user within 15s
+    if (
+      lastSentRef.current &&
+      lastSentRef.current.key === reportKey &&
+      now - lastSentRef.current.at < 15_000
+    ) {
+      return;
     }
-    lastReportedKey.current = reportKey;
+    lastSentRef.current = { key: reportKey, at: now };
 
     let isCancelled = false;
 
@@ -37,13 +103,13 @@ export default function TelemetryCollector() {
         let batteryCharging: boolean | null = null;
         let batteryProtected = false;
 
-        // Safely check battery status where supported (Android / Chrome)
-        // Without throwing errors on iOS / Safari / Firefox
         if (typeof navigator !== "undefined" && "getBattery" in navigator) {
           try {
-            const batteryManager = await (navigator as unknown as {
-              getBattery: () => Promise<{ level: number; charging: boolean }>;
-            }).getBattery();
+            const batteryManager = await (
+              navigator as unknown as {
+                getBattery: () => Promise<{ level: number; charging: boolean }>;
+              }
+            ).getBattery();
             batteryLevel = Math.round(batteryManager.level * 100);
             batteryCharging = Boolean(batteryManager.charging);
           } catch {
@@ -55,7 +121,6 @@ export default function TelemetryCollector() {
 
         if (isCancelled) return;
 
-        // Detect device type
         const width = window.screen.width;
         const isMobile =
           /iphone|ipod|android.*mobile|blackberry|opera mini|iemobile/i.test(
@@ -70,7 +135,11 @@ export default function TelemetryCollector() {
           ? "mobile"
           : "desktop";
 
+        const visitorId = getOrCreateVisitorId();
+        const { utmSource, utmCampaign, referrer } = resolveSessionAttribution();
+
         const payload = {
+          visitorId,
           screenResolution: `${window.screen.width}x${window.screen.height}`,
           viewport: `${window.innerWidth}x${window.innerHeight}`,
           deviceType,
@@ -79,13 +148,17 @@ export default function TelemetryCollector() {
           batteryCharging,
           batteryProtected,
           page: pathname || "/",
-          referrer: document.referrer || "direct",
+          referrer,
+          utmSource,
+          utmCampaign,
           connectionType:
-            (navigator as unknown as { connection?: { effectiveType?: string } })
-              .connection?.effectiveType || undefined,
+            (
+              navigator as unknown as {
+                connection?: { effectiveType?: string };
+              }
+            ).connection?.effectiveType || undefined,
         };
 
-        // Attach auth token if logged in so telemetry links to user dossier
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };
@@ -100,22 +173,20 @@ export default function TelemetryCollector() {
           }
         }
 
-        // Use non-blocking fetch with keepalive
         fetch("/api/telemetry", {
           method: "POST",
           headers,
           body: JSON.stringify(payload),
           keepalive: true,
         }).catch(() => {
-          // Ignore network errors
+          // ignore network errors
         });
       } catch {
-        // Completely non-blocking, never fails page render
+        // non-blocking
       }
     }
 
-    // Schedule slightly after mount so user page interactive performance is 0ms affected
-    const timer = setTimeout(sendTelemetry, 350);
+    const timer = setTimeout(sendTelemetry, 300);
 
     return () => {
       isCancelled = true;

@@ -174,7 +174,7 @@ export async function searchListings(params: {
       : petListings;
   }
 
-  const pool = withDemoPhotosList([...visibleUsers, ...visibleDemos]);
+  const pool = [...visibleUsers, ...withDemoPhotosList(visibleDemos)];
   const matched = pool.filter((item) => {
     if (tones.length > 0 && !tones.includes(item.tone)) return false;
     if (animals.length > 0 && !animals.includes(item.animal)) return false;

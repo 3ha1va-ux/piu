@@ -19,12 +19,17 @@ export type StoredObject = {
   key: string;
 };
 
+function getR2BucketName(): string | null {
+  const raw = (process.env.R2_BUCKET_NAME || process.env.R2_BUCKET)?.trim();
+  return raw || null;
+}
+
 export function r2Configured(): boolean {
   return Boolean(
     process.env.R2_ACCOUNT_ID &&
       process.env.R2_ACCESS_KEY_ID &&
       process.env.R2_SECRET_ACCESS_KEY &&
-      process.env.R2_BUCKET_NAME &&
+      getR2BucketName() &&
       process.env.R2_PUBLIC_URL,
   );
 }
@@ -70,7 +75,7 @@ export async function createR2PresignedUploadUrl(params: {
   if (!r2Configured()) return null;
 
   const cleanKey = params.key.replace(/^\/+/, "");
-  const bucket = process.env.R2_BUCKET_NAME!;
+  const bucket = getR2BucketName()!;
   const publicBase = getR2PublicBaseUrl()!;
 
   const command = new PutObjectCommand({
@@ -106,7 +111,7 @@ export async function storeMediaObject(params: {
   const cleanKey = key.replace(/^\/+/, "");
 
   if (r2Configured()) {
-    const bucket = process.env.R2_BUCKET_NAME!;
+    const bucket = getR2BucketName()!;
     const publicBase = getR2PublicBaseUrl()!;
     await getR2Client().send(
       new PutObjectCommand({
@@ -154,7 +159,7 @@ export async function deleteMediaObjectByUrl(url?: string | null): Promise<void>
     try {
       await getR2Client().send(
         new DeleteObjectCommand({
-          Bucket: process.env.R2_BUCKET_NAME!,
+          Bucket: getR2BucketName()!,
           Key: key,
         }),
       );
@@ -196,7 +201,7 @@ export async function readJsonFromR2<T>(key: string): Promise<T | null> {
   try {
     const result = await getR2Client().send(
       new GetObjectCommand({
-        Bucket: process.env.R2_BUCKET_NAME!,
+        Bucket: getR2BucketName()!,
         Key: key,
       }),
     );
@@ -214,7 +219,7 @@ export async function writeJsonToR2(key: string, data: unknown): Promise<boolean
   if (!r2Configured()) return false;
   await getR2Client().send(
     new PutObjectCommand({
-      Bucket: process.env.R2_BUCKET_NAME!,
+      Bucket: getR2BucketName()!,
       Key: key,
       Body: Buffer.from(JSON.stringify(data, null, 2), "utf8"),
       ContentType: "application/json",

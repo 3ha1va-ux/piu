@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import type {
   AnimalType,
   ListingSort,
@@ -6,6 +6,7 @@ import type {
 } from "@/data/listings-types";
 import { LISTING_SORTS } from "@/data/listings-types";
 import { searchListings } from "@/lib/listingsSearch";
+import { recordSearchQuery } from "@/lib/telemetryStore";
 
 export const runtime = "nodejs";
 
@@ -66,6 +67,20 @@ export async function GET(request: Request) {
     sort,
     limit: 40,
   });
+
+  // Log search analytics via Next.js after() so Vercel never freezes the R2 write early
+  if (q.length >= 2) {
+    const digits = q.replace(/\D/g, "");
+    const safeQuery =
+      digits.length >= 9 ? `${digits.slice(0, 3)}***${digits.slice(-2)}` : q;
+    after(async () => {
+      try {
+        await recordSearchQuery({ query: safeQuery, totalResults: result.total });
+      } catch {
+        // non-blocking
+      }
+    });
+  }
 
   return NextResponse.json(result, {
     headers: {

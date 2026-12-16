@@ -50,6 +50,7 @@ export const getListingById = cache(
     }
 
     if (!listing || listing.status === "hidden") return null;
-    return withDemoPhotos(listing);
+    // Never inject fake demo fields/rewards onto real user listings
+    return listing;
   },
 );

@@ -98,7 +98,9 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
     : listing.tone === "found"
     ? copy.headlineFound
     : copy.headlineGift;
+  const coverIdx = listing.mainPhotoIndex ?? 0;
   const photo =
+    listing.photoUrls?.[coverIdx] ||
     listing.photoUrls?.[0] ||
     listing.photoIconUrl ||
     (listing.animal === "ძაღლი" ? "/demo/dog-1.jpg" : "/demo/cat-1.jpg");
@@ -166,10 +168,10 @@ export default function PosterModal({ listing, onClose }: PosterModalProps) {
             {title}
           </div>
 
-          {/* Full-Width Reward Strip (if set) */}
-          {listing.reward && (
+          {/* Full-Width Reward Strip (only if user explicitly entered a reward) */}
+          {listing.reward?.trim() && (
             <div className="w-full border-b-2 border-black bg-amber-300 px-4 py-2 text-center text-lg sm:text-xl font-black text-black tracking-wide">
-              {t.detail.reward}: {listing.reward}
+              {t.detail.reward}: {listing.reward.trim()}
             </div>
           )}
 
