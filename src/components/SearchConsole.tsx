@@ -11,6 +11,7 @@ import type {
 import { listingIconUrl } from "@/lib/listingMedia";
 import { markerVisual, TONE_COLORS } from "@/lib/markerStyles";
 import { useI18n } from "@/lib/i18n";
+import { getListingsFreshToken } from "@/lib/listingsFreshness";
 
 const TONE_OPTIONS: ListingTone[] = ["lost", "gift", "found"];
 const ANIMAL_OPTIONS: AnimalType[] = ["ძაღლი", "კატა"];
@@ -170,8 +171,11 @@ export default function SearchConsole({
         if (dateFrom) params.set("dateFrom", dateFrom);
         if (dateTo) params.set("dateTo", dateTo);
         params.set("sort", sort);
+        const freshToken = getListingsFreshToken();
+        if (freshToken) params.set("_t", freshToken);
         const res = await fetch(`/api/listings/search?${params.toString()}`, {
           signal: ac.signal,
+          cache: freshToken ? "no-store" : "default",
         });
         if (!res.ok) return;
         const data = (await res.json()) as {

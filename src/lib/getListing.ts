@@ -19,10 +19,10 @@ import {
  * continue showing their celebration banner.
  */
 export const getListingById = cache(
-  async (id: string): Promise<PetListing | null> => {
+  async (id: string, minFreshTs?: number): Promise<PetListing | null> => {
     const [users, adminConfig] = await Promise.all([
-      readUserListings(),
-      getAdminConfig(),
+      readUserListings(minFreshTs),
+      getAdminConfig(minFreshTs ?? false),
     ]);
 
     if (isDemoListingId(id)) {

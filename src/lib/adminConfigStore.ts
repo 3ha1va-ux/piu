@@ -58,6 +58,7 @@ const DEFAULT_CONFIG: AdminConfig = {
 
 let cachedConfig: AdminConfig | null = null;
 let cachedAt = 0;
+let lastForcedConfigAt = 0;
 let configUserIdCache: string | null = null;
 
 export function isSystemConfigEmail(email?: string | null): boolean {
@@ -189,9 +190,27 @@ async function findConfigUser(): Promise<{
   return null;
 }
 
-export async function getAdminConfig(forceFresh = false): Promise<AdminConfig> {
-  if (!forceFresh && cachedConfig && Date.now() - cachedAt < CACHE_TTL_MS) {
+export async function getAdminConfig(
+  forceFreshOrMinTs: boolean | number = false,
+): Promise<AdminConfig> {
+  const now = Date.now();
+  const forceBool = forceFreshOrMinTs === true;
+  const needsFreshForMutation =
+    typeof forceFreshOrMinTs === "number" &&
+    cachedAt < forceFreshOrMinTs &&
+    now - lastForcedConfigAt >= 1_000;
+
+  if (
+    !forceBool &&
+    !needsFreshForMutation &&
+    cachedConfig &&
+    now - cachedAt < CACHE_TTL_MS
+  ) {
     return cachedConfig;
+  }
+
+  if (needsFreshForMutation) {
+    lastForcedConfigAt = now;
   }
 
   const remote = await findConfigUser();

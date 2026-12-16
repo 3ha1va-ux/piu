@@ -8,6 +8,7 @@ import type {
   TriState,
 } from "@/data/listings-types";
 import { queryListings } from "@/lib/listingsQuery";
+import { parseFreshTimestamp } from "@/lib/listingsFreshness";
 import {
   createUserListing,
   newListingId,
@@ -78,17 +79,21 @@ export async function GET(request: Request) {
 
     const tones = parseList<ListingTone>(searchParams.get("tones"), TONES);
     const animals = parseList<AnimalType>(searchParams.get("animals"), ANIMALS);
+    const minFreshTs = parseFreshTimestamp(searchParams.get("_t"));
 
     const result = await queryListings({
       bbox: { west, south, east, north },
       zoom,
       tones,
       animals,
+      minFreshTs,
     });
 
     return NextResponse.json(result, {
       headers: {
-        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+        "Cache-Control": minFreshTs
+          ? "private, no-store"
+          : "public, s-maxage=30, stale-while-revalidate=120",
       },
     });
   } catch (err: unknown) {

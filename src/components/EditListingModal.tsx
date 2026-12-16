@@ -13,6 +13,7 @@ import { findNearestLocalPlace } from "@/data/georgiaPlaces";
 import { preparePhoto, TRI_STATE_OPTIONS } from "@/lib/listingForm";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Locale } from "@/lib/i18n";
+import { markListingsDirty } from "@/lib/listingsFreshness";
 
 const LocationPickerMap = dynamic(
   () => import("@/components/LocationPickerMap"),
@@ -484,6 +485,7 @@ export default function EditListingModal({
       } | null;
 
       if (res.ok && json?.listing) {
+        markListingsDirty();
         onSaved(json.listing);
       } else {
         setError(json?.error || copy.errSave);

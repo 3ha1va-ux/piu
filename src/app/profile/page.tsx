@@ -10,6 +10,7 @@ import { useUserAuth } from "@/lib/userAuthContext";
 import { useI18n, type Locale } from "@/lib/i18n";
 import { supabase, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
 import { getListingDisplayId } from "@/lib/listingId";
+import { markListingsDirty } from "@/lib/listingsFreshness";
 import type { PetListing, ListingTone } from "@/data/listings-types";
 
 type FeedbackBanner = {
@@ -539,6 +540,7 @@ export default function MyListingsPage() {
       });
 
       if (res.ok) {
+        markListingsDirty();
         showFeedback("success", successNote);
         setListings((prev) =>
           prev.map((l) => (l.id === id ? { ...l, status: newStatus } : l)),
@@ -579,6 +581,7 @@ export default function MyListingsPage() {
       });
 
       if (res.ok) {
+        markListingsDirty();
         showFeedback("success", copy.deleteSuccess);
         setDeleteConfirmId(null);
         setListings((prev) => prev.filter((l) => l.id !== id));
@@ -617,6 +620,7 @@ export default function MyListingsPage() {
       });
 
       if (res.ok) {
+        markListingsDirty();
         showFeedback("success", copy.refreshSuccess);
         setListings((prev) =>
           prev.map((l) =>

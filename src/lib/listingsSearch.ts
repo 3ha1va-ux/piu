@@ -147,6 +147,7 @@ export async function searchListings(params: {
   dateTo?: string;
   sort?: ListingSort;
   limit?: number;
+  minFreshTs?: number;
 }): Promise<{ total: number; items: PetListing[] }> {
   const q = normalize(params.q);
   const limit = Math.min(Math.max(params.limit ?? 40, 1), 80);
@@ -155,12 +156,13 @@ export async function searchListings(params: {
   const dateFrom = params.dateFrom?.slice(0, 10) || undefined;
   const dateTo = params.dateTo?.slice(0, 10) || undefined;
   const sort: ListingSort = params.sort ?? "created_desc";
+  const minFreshTs = params.minFreshTs;
 
   // Enrich demo dates & rewards BEFORE filtering and sorting so date filters,
   // date sorting, and reward sorting operate on complete records.
   const [userListings, adminConfig] = await Promise.all([
-    readUserListings(),
-    getAdminConfig(),
+    readUserListings(minFreshTs),
+    getAdminConfig(minFreshTs ?? false),
   ]);
   const visibleUsers = userListings.filter((item) => item.status !== "hidden");
   let visibleDemos: PetListing[] = [];
@@ -174,7 +176,13 @@ export async function searchListings(params: {
       : petListings;
   }
 
-  const pool = [...visibleUsers, ...withDemoPhotosList(visibleDemos)];
+  const seenIds = new Set<string>();
+  const pool: PetListing[] = [];
+  for (const item of [...visibleUsers, ...withDemoPhotosList(visibleDemos)]) {
+    if (!item?.id || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    pool.push(item);
+  }
   const matched = pool.filter((item) => {
     if (tones.length > 0 && !tones.includes(item.tone)) return false;
     if (animals.length > 0 && !animals.includes(item.animal)) return false;

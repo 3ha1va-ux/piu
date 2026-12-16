@@ -525,7 +525,13 @@ export async function PATCH(request: Request) {
 
     // Keep cache / local sync in step
     await updateUserListing(id, cacheUpdates);
-    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+    try {
+      revalidatePath("/");
+      revalidatePath("/dzieba");
+      revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+    } catch {
+      // ignore
+    }
 
     const listing = updatedRow
       ? dbRowToPetListing(updatedRow as DbListingRow)
@@ -647,7 +653,13 @@ export async function DELETE(request: Request) {
 
     // 4. Sync memory / file cache
     await deleteUserListing(id);
-    revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+    try {
+      revalidatePath("/");
+      revalidatePath("/dzieba");
+      revalidatePath(`/gancxadeba/${encodeURIComponent(id)}`);
+    } catch {
+      // ignore
+    }
 
     return NextResponse.json({
       ok: true,

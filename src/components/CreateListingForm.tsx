@@ -29,6 +29,7 @@ import {
   saveListingDraftMedia,
 } from "@/lib/listingDraftStorage";
 import { trackMetaPixelEvent } from "@/lib/trackAction";
+import { markListingsDirty } from "@/lib/listingsFreshness";
 
 type PlaceSuggestion = {
   label: string;
@@ -1208,6 +1209,7 @@ export default function CreateListingForm() {
 
       clearListingDraft();
       setRestoredNotice(false);
+      markListingsDirty();
       trackMetaPixelEvent("Lead", {
         content_category: form.tone || "listing",
       });

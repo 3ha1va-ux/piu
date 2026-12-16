@@ -37,12 +37,13 @@ export async function queryListings(params: {
   zoom: number;
   tones: ListingTone[];
   animals: AnimalType[];
+  minFreshTs?: number;
 }): Promise<ListingsQueryResult> {
-  const { bbox, tones, animals } = params;
+  const { bbox, tones, animals, minFreshTs } = params;
 
   const [userListings, adminConfig] = await Promise.all([
-    readUserListings(),
-    getAdminConfig(),
+    readUserListings(minFreshTs),
+    getAdminConfig(minFreshTs ?? false),
   ]);
 
   const userMatched = userListings.filter(
@@ -63,7 +64,13 @@ export async function queryListings(params: {
     );
   }
 
-  const matched = [...userMatched, ...withDemoPhotosList(demoMatched)];
+  const seenIds = new Set<string>();
+  const matched: PetListing[] = [];
+  for (const item of [...userMatched, ...withDemoPhotosList(demoMatched)]) {
+    if (!item?.id || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    matched.push(item);
+  }
   const totalMatched = matched.length;
   return {
     totalMatched,

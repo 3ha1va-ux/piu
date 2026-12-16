@@ -32,6 +32,7 @@ import type {
 import { useUserAuth } from "@/lib/userAuthContext";
 import { useI18n } from "@/lib/i18n";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { getListingsFreshToken } from "@/lib/listingsFreshness";
 
 const FOCUS_STORAGE_KEY = "ipove-map-focus";
 
@@ -86,6 +87,7 @@ function listingsUrl(
   zoom: number,
   tones: ListingTone[],
   animals: AnimalType[],
+  freshToken: string | null,
 ): string {
   // Quantize bbox outward + zoom to half-steps so visitors on different screen
   // sizes share the same Vercel Edge CDN cache keys (99%+ cache hit rate).
@@ -103,6 +105,9 @@ function listingsUrl(
     tones: [...tones].sort().join(","),
     animals: [...animals].sort().join(","),
   });
+  if (freshToken) {
+    params.set("_t", freshToken);
+  }
   return `/api/listings?${params.toString()}`;
 }
 
@@ -286,6 +291,7 @@ export default function MapExperience() {
 
   const lastViewportRef = useRef<ViewportPayload | null>(null);
   const lastFetchedKeyRef = useRef<string | null>(null);
+  const lastFreshTokenRef = useRef<string | null>(null);
   const itemsRef = useRef<PetListing[]>([]);
   const clustersRef = useRef<ServerCluster[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -378,9 +384,13 @@ export default function MapExperience() {
 
     void (async () => {
       try {
-        const res = await fetch(
-          `/api/listings/one?id=${encodeURIComponent(focusId)}`,
-        );
+        const freshToken = getListingsFreshToken();
+        const oneUrl = freshToken
+          ? `/api/listings/one?id=${encodeURIComponent(focusId)}&_t=${encodeURIComponent(freshToken)}`
+          : `/api/listings/one?id=${encodeURIComponent(focusId)}`;
+        const res = await fetch(oneUrl, {
+          cache: freshToken ? "no-store" : "default",
+        });
         if (!res.ok || cancelled) {
           if (!cancelled) setFocusReady(true);
           return;
@@ -425,7 +435,16 @@ export default function MapExperience() {
       return;
     }
 
-    let nextItems = data.items;
+    // Deduplicate server items defensively so identical IDs never double-render
+    const seenIds = new Set<string>();
+    let nextItems: PetListing[] = [];
+    for (const item of data.items) {
+      if (!item?.id || seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      nextItems.push(item);
+    }
+    const dedupedServerCount = seenIds.size;
+
     // Keep the selected listing visible at the top of the sidebar list.
     if (focusListing) {
       nextItems = [
@@ -440,7 +459,22 @@ export default function MapExperience() {
 
     const sameItems =
       prevItems.length === nextItems.length &&
-      prevItems.every((item, i) => item.id === nextItems[i]?.id);
+      prevItems.every((item, i) => {
+        const next = nextItems[i];
+        return (
+          next !== undefined &&
+          item.id === next.id &&
+          item.name === next.name &&
+          item.place === next.place &&
+          item.lat === next.lat &&
+          item.lng === next.lng &&
+          item.tone === next.tone &&
+          item.animal === next.animal &&
+          item.photoIconUrl === next.photoIconUrl &&
+          item.mainPhotoIndex === next.mainPhotoIndex &&
+          item.photoUrls?.[0] === next.photoUrls?.[0]
+        );
+      });
     const sameClusters =
       prevClusters.length === data.clusters.length &&
       prevClusters.every(
@@ -451,7 +485,9 @@ export default function MapExperience() {
 
     if (!sameItems) setItems(nextItems);
     if (!sameClusters) setClusters(data.clusters);
-    setTotalMatched(data.totalMatched);
+    setTotalMatched(
+      data.mode === "points" ? dedupedServerCount : data.totalMatched,
+    );
   }, []);
 
   const fetchForViewport = useCallback(
@@ -461,6 +497,7 @@ export default function MapExperience() {
       animals: AnimalType[],
       force = false,
     ) => {
+      const freshToken = getListingsFreshToken();
       const key = [
         payload.zoom.toFixed(2),
         payload.bbox.west.toFixed(4),
@@ -469,16 +506,19 @@ export default function MapExperience() {
         payload.bbox.north.toFixed(4),
         tones.join(","),
         animals.join(","),
+        freshToken ?? "",
       ].join("|");
 
       if (!force && lastFetchedKeyRef.current === key) return;
       lastFetchedKeyRef.current = key;
+      lastFreshTokenRef.current = freshToken;
 
       const gen = ++fetchGenRef.current;
       setLoading(true);
       try {
         const res = await fetch(
-          listingsUrl(payload.bbox, payload.zoom, tones, animals),
+          listingsUrl(payload.bbox, payload.zoom, tones, animals, freshToken),
+          { cache: freshToken ? "no-store" : "default" },
         );
         if (!res.ok) return;
         const data = (await res.json()) as ListingsQueryResult;
@@ -510,6 +550,27 @@ export default function MapExperience() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     lastFetchedKeyRef.current = null;
     void fetchForViewport(vp, toneFilters, animalFilters, true);
+  }, [toneFilters, animalFilters, fetchForViewport]);
+
+  // If the user creates/edits/deletes/hides a listing in another tab (e.g.
+  // /profile or /admin) and returns to the map tab, refresh immediately.
+  useEffect(() => {
+    const refreshIfDirty = () => {
+      if (document.visibilityState !== "visible") return;
+      const vp = lastViewportRef.current;
+      if (!vp) return;
+      const freshToken = getListingsFreshToken();
+      if (freshToken && freshToken !== lastFreshTokenRef.current) {
+        lastFetchedKeyRef.current = null;
+        void fetchForViewport(vp, toneFilters, animalFilters, true);
+      }
+    };
+    document.addEventListener("visibilitychange", refreshIfDirty);
+    window.addEventListener("storage", refreshIfDirty);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfDirty);
+      window.removeEventListener("storage", refreshIfDirty);
+    };
   }, [toneFilters, animalFilters, fetchForViewport]);
 
   useEffect(() => {

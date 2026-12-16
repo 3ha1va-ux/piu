@@ -7,6 +7,7 @@ import type { PetListing } from "@/data/listings-types";
 import EditListingModal from "@/components/EditListingModal";
 import { getListingDisplayId } from "@/lib/listingId";
 import { listingIconUrl } from "@/lib/listingMedia";
+import { markListingsDirty } from "@/lib/listingsFreshness";
 
 type EnrichedListing = PetListing & {
   isUserSubmitted: boolean;
@@ -196,6 +197,7 @@ function AdminListingsContent() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "ოპერაცია ვერ შესრულდა");
+      markListingsDirty();
       showToast(data.message || "შესრულდა");
       triggerReload();
     } catch (err: unknown) {
@@ -267,6 +269,7 @@ function AdminListingsContent() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "წაშლა ვერ მოხერხდა");
+      markListingsDirty();
       setDeleteConfirmId(null);
       showToast("განცხადება სამუდამოდ წაიშალა");
       triggerReload();

@@ -90,9 +90,23 @@ function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const MEMORY_CACHE_TTL_MS = 30_000;
+const MIN_FORCED_HYDRATE_INTERVAL_MS = 1_000;
 let memoryCache: PetListing[] | null = null;
 let memoryCacheFetchedAt = 0;
+let lastForcedHydrateAt = 0;
 let hydratePromise: Promise<PetListing[]> | null = null;
+let hydrateStartedAt = 0;
+
+function dedupeListings(listings: PetListing[]): PetListing[] {
+  const seen = new Set<string>();
+  const result: PetListing[] = [];
+  for (const item of listings) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    result.push(item);
+  }
+  return result;
+}
 
 async function hydrate(): Promise<PetListing[]> {
   try {
@@ -103,7 +117,7 @@ async function hydrate(): Promise<PetListing[]> {
       .order("created_at", { ascending: false });
 
     if (!error && Array.isArray(data)) {
-      const list = (data as DbListingRow[]).map(dbRowToPetListing);
+      const list = dedupeListings((data as DbListingRow[]).map(dbRowToPetListing));
       memoryCache = list;
       memoryCacheFetchedAt = Date.now();
       return list;
@@ -115,17 +129,18 @@ async function hydrate(): Promise<PetListing[]> {
   if (isR2Enabled()) {
     const remote = await readJsonFromR2<PetListing[]>(R2_LISTINGS_KEY);
     if (Array.isArray(remote)) {
-      memoryCache = remote;
+      const deduped = dedupeListings(remote);
+      memoryCache = deduped;
       memoryCacheFetchedAt = Date.now();
       try {
-        writeLocalFile(remote);
+        writeLocalFile(deduped);
       } catch {
         /* ephemeral FS may be read-only on serverless */
       }
-      return remote;
+      return deduped;
     }
   }
-  const local = readLocalFile();
+  const local = dedupeListings(readLocalFile());
   memoryCache = local;
   memoryCacheFetchedAt = Date.now();
   return local;
@@ -136,28 +151,55 @@ export function invalidateUserListingsCache(): void {
   memoryCacheFetchedAt = 0;
 }
 
-export async function readUserListings(): Promise<PetListing[]> {
-  if (memoryCache && Date.now() - memoryCacheFetchedAt < MEMORY_CACHE_TTL_MS) {
-    return memoryCache;
+export async function readUserListings(
+  minFreshTs?: number,
+): Promise<PetListing[]> {
+  const now = Date.now();
+  const cacheStillFresh =
+    memoryCache !== null && now - memoryCacheFetchedAt < MEMORY_CACHE_TTL_MS;
+  const needsFreshForMutation =
+    typeof minFreshTs === "number" &&
+    memoryCacheFetchedAt < minFreshTs &&
+    now - lastForcedHydrateAt >= MIN_FORCED_HYDRATE_INTERVAL_MS;
+
+  if (cacheStillFresh && !needsFreshForMutation) {
+    return memoryCache!;
   }
-  if (!hydratePromise) hydratePromise = hydrate();
-  try {
-    return await hydratePromise;
-  } finally {
-    hydratePromise = null;
+
+  if (needsFreshForMutation) {
+    lastForcedHydrateAt = now;
+    if (hydratePromise && hydrateStartedAt < minFreshTs!) {
+      hydratePromise = null;
+    }
   }
+
+  if (!hydratePromise) {
+    hydrateStartedAt = Date.now();
+    const pending = hydrate();
+    hydratePromise = pending;
+    try {
+      return await pending;
+    } finally {
+      if (hydratePromise === pending) {
+        hydratePromise = null;
+      }
+    }
+  }
+
+  return await hydratePromise;
 }
 
 async function persistListings(listings: PetListing[]): Promise<void> {
-  memoryCache = listings;
+  const deduped = dedupeListings(listings);
+  memoryCache = deduped;
   memoryCacheFetchedAt = Date.now();
   try {
-    writeLocalFile(listings);
+    writeLocalFile(deduped);
   } catch {
     /* ignore on read-only FS */
   }
   if (isR2Enabled()) {
-    await writeJsonToR2(R2_LISTINGS_KEY, listings);
+    await writeJsonToR2(R2_LISTINGS_KEY, deduped);
   }
 }
 
@@ -263,9 +305,10 @@ export async function createUserListing(
       throw new Error(`ბაზაში შენახვა ვერ მოხერხდა: ${error.message}`);
     }
 
-    // 2. Persist to local cache / backup
+    // 2. Persist to local cache / backup (dedupe because readUserListings may
+    // hydrate from Supabase which already contains the newly inserted row!)
     const all = await readUserListings();
-    const next = [listing, ...all];
+    const next = [listing, ...all.filter((item) => item.id !== listing.id)];
     await persistListings(next);
     return listing;
   });
@@ -333,7 +376,10 @@ export async function updateUserListing(
           .single();
         if (data) {
           const reactivated = dbRowToPetListing(data as DbListingRow);
-          const next = [reactivated, ...all];
+          const next = [
+            reactivated,
+            ...all.filter((item) => item.id !== reactivated.id),
+          ];
           await persistListings(next);
           return reactivated;
         }

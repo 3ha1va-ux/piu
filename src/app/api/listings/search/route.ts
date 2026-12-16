@@ -6,6 +6,7 @@ import type {
 } from "@/data/listings-types";
 import { LISTING_SORTS } from "@/data/listings-types";
 import { searchListings } from "@/lib/listingsSearch";
+import { parseFreshTimestamp } from "@/lib/listingsFreshness";
 import { recordSearchQuery } from "@/lib/telemetryStore";
 
 export const runtime = "nodejs";
@@ -58,6 +59,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ total: 0, items: [] });
   }
 
+  const minFreshTs = parseFreshTimestamp(searchParams.get("_t"));
+
   const result = await searchListings({
     q,
     tones,
@@ -66,6 +69,7 @@ export async function GET(request: Request) {
     dateTo,
     sort,
     limit: 40,
+    minFreshTs,
   });
 
   // Log search analytics via Next.js after() so Vercel never freezes the R2 write early
@@ -84,7 +88,9 @@ export async function GET(request: Request) {
 
   return NextResponse.json(result, {
     headers: {
-      "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+      "Cache-Control": minFreshTs
+        ? "private, no-store"
+        : "public, s-maxage=30, stale-while-revalidate=120",
     },
   });
 }
