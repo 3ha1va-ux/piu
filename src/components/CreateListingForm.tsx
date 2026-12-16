@@ -23,6 +23,11 @@ import {
   TRI_STATE_OPTIONS,
   type ListingFormState,
 } from "@/lib/listingForm";
+import {
+  clearListingDraftMedia,
+  loadListingDraftMedia,
+  saveListingDraftMedia,
+} from "@/lib/listingDraftStorage";
 
 type PlaceSuggestion = {
   label: string;
@@ -518,14 +523,18 @@ type SerializableListingFields = Omit<
   "photos" | "mainPhotoIndex" | "video"
 >;
 
+const DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 type ListingDraftPayload = {
   step: number;
+  savedAt?: number;
   form: Partial<SerializableListingFields>;
 };
 
 function serializeDraft(step: number, form: ListingFormState): ListingDraftPayload {
   return {
     step,
+    savedAt: Date.now(),
     form: {
       tone: form.tone,
       animal: form.animal,
@@ -552,9 +561,11 @@ function serializeDraft(step: number, form: ListingFormState): ListingDraftPaylo
 function clearListingDraft(): void {
   try {
     sessionStorage.removeItem(LISTING_DRAFT_KEY);
+    localStorage.removeItem(LISTING_DRAFT_KEY);
   } catch {
     // ignore storage errors
   }
+  void clearListingDraftMedia();
 }
 
 function validateStepLocalized(
@@ -667,47 +678,79 @@ export default function CreateListingForm() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+
+    void (async () => {
       try {
-        const raw = sessionStorage.getItem(LISTING_DRAFT_KEY);
+        const raw =
+          sessionStorage.getItem(LISTING_DRAFT_KEY) ||
+          localStorage.getItem(LISTING_DRAFT_KEY);
+
+        let parsed: Partial<ListingDraftPayload> | null = null;
         if (raw) {
-          const parsed = JSON.parse(raw) as Partial<ListingDraftPayload>;
-          if (parsed && parsed.form && typeof parsed.form === "object") {
-            const restoredForm: ListingFormState = {
-              ...emptyListingForm(),
-              ...parsed.form,
-              photos: [],
-              mainPhotoIndex: 0,
-              video: null,
-            };
-            const savedStep =
-              typeof parsed.step === "number" && Number.isFinite(parsed.step)
-                ? Math.max(1, Math.min(4, Math.trunc(parsed.step)))
-                : 1;
-            const clampedStep = Math.min(2, savedStep);
+          const candidate = JSON.parse(raw) as Partial<ListingDraftPayload>;
+          const expired =
+            typeof candidate.savedAt === "number" &&
+            Date.now() - candidate.savedAt > DRAFT_TTL_MS;
+          if (expired) {
+            clearListingDraft();
+          } else {
+            parsed = candidate;
+          }
+        }
 
-            if (restoredForm.place.trim()) {
-              lastProgrammaticPlaceRef.current = restoredForm.place;
-              if (restoredForm.lat != null && restoredForm.lng != null) {
-                setMapResolvedPlace(restoredForm.place);
-              }
-            }
+        const media = await loadListingDraftMedia();
+        if (cancelled) return;
 
-            setForm(restoredForm);
-            setStep(clampedStep);
-            if (savedStep > 2) {
-              setRestoredNotice(true);
+        if ((parsed && parsed.form && typeof parsed.form === "object") || media) {
+          const restoredPhotos = media?.photos ?? [];
+          const restoredMainIdx = media?.mainPhotoIndex ?? 0;
+          const restoredVideo = media?.video ?? null;
+
+          const restoredForm: ListingFormState = {
+            ...emptyListingForm(),
+            ...(parsed?.form ?? {}),
+            photos: restoredPhotos,
+            mainPhotoIndex: restoredMainIdx,
+            video: restoredVideo,
+          };
+
+          const savedStep =
+            typeof parsed?.step === "number" && Number.isFinite(parsed.step)
+              ? Math.max(1, Math.min(4, Math.trunc(parsed.step)))
+              : restoredPhotos.length > 0
+              ? 2
+              : 1;
+
+          // If photos survived via IndexedDB, jump straight back to savedStep (e.g. Step 4)!
+          const targetStep =
+            restoredPhotos.length > 0 ? savedStep : Math.min(2, savedStep);
+
+          if (restoredForm.place.trim()) {
+            lastProgrammaticPlaceRef.current = restoredForm.place;
+            if (restoredForm.lat != null && restoredForm.lng != null) {
+              setMapResolvedPlace(restoredForm.place);
             }
+          }
+
+          setForm(restoredForm);
+          setStep(targetStep);
+          if (savedStep > 2 && restoredPhotos.length === 0) {
+            setRestoredNotice(true);
           }
         }
       } catch {
-        // ignore corrupted or unavailable sessionStorage
+        // ignore corrupted or unavailable storage
       } finally {
-        draftReadyRef.current = true;
+        if (!cancelled) {
+          draftReadyRef.current = true;
+        }
       }
-    }, 0);
+    })();
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -716,19 +759,21 @@ export default function CreateListingForm() {
       step > 1 ||
       form.tone !== null ||
       form.animal !== null ||
+      form.photos.length > 0 ||
+      form.video !== null ||
       form.name.trim() !== "" ||
       form.description.trim() !== "" ||
       form.place.trim() !== "" ||
       form.lat != null ||
       form.lng != null ||
-      form.contactPhone.trim() !== "";
+      form.contactPhone.trim() !== "" ||
+      form.contactSocial.trim() !== "";
 
     try {
       if (hasInput) {
-        sessionStorage.setItem(
-          LISTING_DRAFT_KEY,
-          JSON.stringify(serializeDraft(step, form)),
-        );
+        const serialized = JSON.stringify(serializeDraft(step, form));
+        sessionStorage.setItem(LISTING_DRAFT_KEY, serialized);
+        localStorage.setItem(LISTING_DRAFT_KEY, serialized);
       } else {
         clearListingDraft();
       }
@@ -736,6 +781,11 @@ export default function CreateListingForm() {
       // ignore storage errors
     }
   }, [step, form, doneId]);
+
+  useEffect(() => {
+    if (!draftReadyRef.current || doneId) return;
+    void saveListingDraftMedia(form.photos, form.mainPhotoIndex, form.video);
+  }, [form.photos, form.mainPhotoIndex, form.video, doneId]);
 
   useEffect(() => {
     if (step !== 3) return;
@@ -1000,10 +1050,16 @@ export default function CreateListingForm() {
       await goNext();
       return;
     }
-    const message = validateStepLocalized(4, form, copy);
-    if (message) {
-      setError(message);
-      return;
+
+    // Validate all steps 1 -> 4 in order (in case user jumped via clickable stepper tabs)
+    for (const s of [1, 2, 3, 4]) {
+      const msg = validateStepLocalized(s, form, copy);
+      if (msg) {
+        setStep(s);
+        setError(msg);
+        scrollToFormTop();
+        return;
+      }
     }
     if (!form.tone || !form.animal || form.lat == null || form.lng == null) {
       setError(copy.errRequiredFields);
@@ -1011,6 +1067,14 @@ export default function CreateListingForm() {
     }
 
     if (!user) {
+      try {
+        const serialized = JSON.stringify(serializeDraft(step, form));
+        sessionStorage.setItem(LISTING_DRAFT_KEY, serialized);
+        localStorage.setItem(LISTING_DRAFT_KEY, serialized);
+      } catch {
+        // ignore storage errors
+      }
+      await saveListingDraftMedia(form.photos, form.mainPhotoIndex, form.video);
       setError(copy.errAuthRequired);
       openAuthModal();
       return;
@@ -1191,32 +1255,34 @@ export default function CreateListingForm() {
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-5 items-start">
         {/* Left Primary Column: Stepper + Form Card */}
         <div className="min-w-0">
-          {/* Compact Stepper Progress Bar */}
-          <div className="mb-3 grid grid-cols-4 gap-2">
+          {/* Compact Stepper Progress Bar — all 4 tabs freely clickable */}
+          <div className="mb-3 grid grid-cols-4 gap-1.5 sm:gap-2">
             {copy.steps.map((item) => {
               const active = item.id === step;
-              const done = item.id < step;
+              const isStepValid =
+                validateStepLocalized(item.id, form, copy) === null;
+              const done = !active && isStepValid;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  disabled={!done}
                   onClick={() => {
-                    if (done) {
-                      setError(null);
-                      setStep(item.id);
-                    }
+                    if (item.id === step) return;
+                    setError(null);
+                    setStep(item.id);
+                    scrollToFormTop();
                   }}
-                  className={`flex items-center justify-center sm:justify-start gap-2 px-2.5 py-2 rounded-xl border text-xs sm:text-sm transition ${
+                  aria-current={active ? "step" : undefined}
+                  className={`min-w-0 flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm transition cursor-pointer active:scale-[0.98] touch-manipulation ${
                     active
                       ? "bg-[var(--moss)] text-white border-[var(--moss)] shadow-2xs font-semibold"
                       : done
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200 font-medium hover:bg-emerald-100/70 cursor-pointer"
-                      : "bg-white/85 text-[var(--ink-soft)] border-[var(--mist)] font-normal cursor-default"
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200 font-medium hover:bg-emerald-100/80"
+                      : "bg-white/90 text-[var(--ink-soft)] border-[var(--mist)] font-medium hover:border-[var(--moss)]/40 hover:bg-white hover:text-[var(--ink)]"
                   }`}
                 >
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] sm:text-[11px] font-bold ${
                       active
                         ? "bg-white text-[var(--moss)]"
                         : done
@@ -1226,13 +1292,13 @@ export default function CreateListingForm() {
                   >
                     {done ? "✓" : item.id}
                   </span>
-                  <span className="hidden sm:inline truncate">{item.title}</span>
+                  <span className="max-w-full truncate leading-tight">{item.title}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="rounded-2xl border border-[var(--mist)]/90 bg-white p-4 sm:p-5 shadow-[0_6px_28px_rgba(20,32,28,0.05)]">
+          <div className="min-w-0 overflow-x-clip rounded-2xl border border-[var(--mist)]/90 bg-white p-3.5 sm:p-5 shadow-[0_6px_28px_rgba(20,32,28,0.05)]">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--mist)]/70 pb-3 mb-4">
               <h2 className="text-base sm:text-lg font-bold text-[var(--ink)] font-[family-name:var(--font-display)] truncate">
                 {copy.steps[step - 1]?.title}: {copy.steps[step - 1]?.hint}
@@ -1387,9 +1453,9 @@ export default function CreateListingForm() {
                               : "border-[var(--mist)] bg-white hover:border-[var(--moss)]/40 hover:bg-[var(--paper)]/50"
                           }`}
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                             <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                              className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl transition ${
                                 selected
                                   ? "bg-[var(--moss)] text-white"
                                   : isDog
@@ -1431,11 +1497,11 @@ export default function CreateListingForm() {
                                 </svg>
                               )}
                             </div>
-                            <div>
-                              <span className="font-bold text-sm text-[var(--ink)] block">
+                            <div className="min-w-0">
+                              <span className="font-bold text-sm text-[var(--ink)] block truncate">
                                 {animalLabel(animal)}
                               </span>
-                              <span className="text-[11px] text-[var(--ink-soft)] font-normal">
+                              <span className="text-[11px] text-[var(--ink-soft)] font-normal block truncate">
                                 {isDog ? copy.dogSub : copy.catSub}
                               </span>
                             </div>
@@ -1488,10 +1554,10 @@ export default function CreateListingForm() {
                 />
 
                 {/* Media Row: Photos + Optional Video */}
-                <div className="grid gap-3 sm:grid-cols-[1.35fr_1fr]">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.35fr_1fr]">
                   {/* Photo Upload */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                       <label className="text-xs font-bold text-[var(--ink)] flex items-center gap-1.5">
                         <span>{copy.photosLabel}</span>
                         <span className="font-normal text-[var(--ink-soft)]">
@@ -1519,13 +1585,13 @@ export default function CreateListingForm() {
                           processSelectedFiles(droppedFiles);
                         }}
                         onClick={() => photoInputRef.current?.click()}
-                        className={`group flex items-center gap-3.5 p-3.5 sm:p-4 rounded-xl border-2 border-dashed transition cursor-pointer select-none active:scale-[0.99] touch-manipulation ${
+                        className={`group w-full min-w-0 flex items-center gap-2.5 sm:gap-3.5 p-3 sm:p-4 rounded-xl border-2 border-dashed transition cursor-pointer select-none active:scale-[0.99] touch-manipulation ${
                           isDraggingPhotos
                             ? "border-[var(--moss)] bg-emerald-50/70 ring-2 ring-[var(--moss)]/15"
                             : "border-[var(--mist)] hover:border-[var(--moss)]/60 bg-[var(--paper)]/35 hover:bg-emerald-50/25"
                         }`}
                       >
-                        <div className="w-10 h-10 shrink-0 rounded-xl bg-white shadow-2xs border border-[var(--mist)] flex items-center justify-center text-[var(--moss)] group-hover:scale-105 transition">
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-white shadow-2xs border border-[var(--mist)] flex items-center justify-center text-[var(--moss)] group-hover:scale-105 transition">
                           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path
                               strokeLinecap="round"
@@ -1536,14 +1602,14 @@ export default function CreateListingForm() {
                           </svg>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs sm:text-sm font-bold text-[var(--ink)]">
+                          <p className="text-xs sm:text-sm font-bold text-[var(--ink)] truncate">
                             {copy.uploadRangeTitle}
                           </p>
-                          <p className="text-[11px] text-[var(--ink-soft)] truncate">
+                          <p className="text-[11px] text-[var(--ink-soft)] leading-snug line-clamp-2">
                             {copy.uploadRangeHint}
                           </p>
                         </div>
-                        <span className="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-[var(--mist)] text-xs font-semibold text-[var(--ink)] shadow-2xs group-hover:border-[var(--moss)]/40">
+                        <span className="shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-[var(--mist)] text-xs font-semibold text-[var(--ink)] shadow-2xs group-hover:border-[var(--moss)]/40">
                           {copy.chooseBtn}
                         </span>
                       </div>
@@ -1622,7 +1688,7 @@ export default function CreateListingForm() {
                   </div>
 
                   {/* Video Upload */}
-                  <div>
+                  <div className="min-w-0">
                     <label className="text-xs font-bold text-[var(--ink)] block mb-1.5">
                       {copy.videoLabel}{" "}
                       <span className="font-normal text-[var(--ink-soft)]">
@@ -1633,15 +1699,15 @@ export default function CreateListingForm() {
                     {!form.video ? (
                       <div
                         onClick={() => videoInputRef.current?.click()}
-                        className="group flex items-center justify-between gap-2 p-3.5 sm:p-4 rounded-xl border-2 border-dashed border-[var(--mist)] hover:border-[var(--moss)]/60 bg-[var(--paper)]/30 hover:bg-emerald-50/20 transition cursor-pointer active:scale-[0.99] touch-manipulation select-none"
+                        className="group w-full min-w-0 flex items-center justify-between gap-2 p-3 sm:p-4 rounded-xl border-2 border-dashed border-[var(--mist)] hover:border-[var(--moss)]/60 bg-[var(--paper)]/30 hover:bg-emerald-50/20 transition cursor-pointer active:scale-[0.99] touch-manipulation select-none"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-10 h-10 shrink-0 rounded-xl bg-white shadow-2xs border border-[var(--mist)] flex items-center justify-center text-[var(--moss)]">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-xl bg-white shadow-2xs border border-[var(--mist)] flex items-center justify-center text-[var(--moss)]">
                             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
                           </div>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p className="text-xs sm:text-sm font-bold text-[var(--ink)] truncate">
                               {copy.addVideoTitle}
                             </p>
@@ -1895,7 +1961,7 @@ export default function CreateListingForm() {
                     ) : null}
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label
                       className="text-xs font-semibold text-[var(--ink)] block"
                       htmlFor="eventDate"
@@ -1911,7 +1977,7 @@ export default function CreateListingForm() {
                       type="date"
                       value={form.eventDate}
                       onChange={(e) => patch({ eventDate: e.target.value })}
-                      className="mt-1 w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
+                      className="mt-1 w-full min-w-0 max-w-full h-10 rounded-xl border border-[var(--mist)] bg-white px-3 text-base sm:text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 transition"
                     />
                   </div>
                 </div>
@@ -2055,7 +2121,7 @@ export default function CreateListingForm() {
                 </div>
 
                 {user ? (
-                  <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900">
                     <div className="flex items-center gap-2 min-w-0">
                       <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -2073,8 +2139,8 @@ export default function CreateListingForm() {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                    <div className="flex items-center gap-2 min-w-0">
                       <svg className="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                       </svg>
@@ -2082,7 +2148,21 @@ export default function CreateListingForm() {
                     </div>
                     <button
                       type="button"
-                      onClick={openAuthModal}
+                      onClick={async () => {
+                        try {
+                          const serialized = JSON.stringify(serializeDraft(step, form));
+                          sessionStorage.setItem(LISTING_DRAFT_KEY, serialized);
+                          localStorage.setItem(LISTING_DRAFT_KEY, serialized);
+                        } catch {
+                          // ignore
+                        }
+                        await saveListingDraftMedia(
+                          form.photos,
+                          form.mainPhotoIndex,
+                          form.video,
+                        );
+                        openAuthModal();
+                      }}
                       className="shrink-0 rounded-lg bg-[var(--moss)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--leaf)] transition cursor-pointer"
                     >
                       {t.nav.login}

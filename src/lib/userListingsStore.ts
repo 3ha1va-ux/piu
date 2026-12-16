@@ -255,15 +255,12 @@ export async function createUserListing(
   };
 
   return withWriteLock(async () => {
-    // 1. Persist to Supabase Postgres
-    try {
-      const dbRow = petListingToDbRow(listing, userId);
-      const { error } = await supabaseAdmin.from("listings").insert([dbRow]);
-      if (error) {
-        console.error("Supabase insert error:", error);
-      }
-    } catch (err) {
-      console.error("Failed to write listing to Supabase:", err);
+    // 1. Persist to Supabase Postgres (must succeed — never silently fake 201!)
+    const dbRow = petListingToDbRow(listing, userId);
+    const { error } = await supabaseAdmin.from("listings").insert([dbRow]);
+    if (error) {
+      console.error("Supabase insert error:", error);
+      throw new Error(`ბაზაში შენახვა ვერ მოხერხდა: ${error.message}`);
     }
 
     // 2. Persist to local cache / backup
@@ -390,7 +387,7 @@ export async function incrementListingViews(id: string): Promise<number> {
     try {
       const { data, error } = await supabaseAdmin
         .from("listings")
-        .select("views")
+        .select("*")
         .eq("id", id)
         .maybeSingle();
 
@@ -398,18 +395,26 @@ export async function incrementListingViews(id: string): Promise<number> {
         return 0;
       }
 
+      const row = data as DbListingRow;
+      const map = readViewsMap();
       const dbCurrent =
-        typeof data.views === "number" && Number.isFinite(data.views)
-          ? data.views
-          : 0;
+        typeof row.views === "number" && Number.isFinite(row.views)
+          ? row.views
+          : map[id] || 0;
       const nextViews = dbCurrent + 1;
 
-      await supabaseAdmin
-        .from("listings")
-        .update({ views: nextViews })
-        .eq("id", id);
+      // Persist views column only if it exists in Supabase schema
+      if ("views" in row) {
+        try {
+          await supabaseAdmin
+            .from("listings")
+            .update({ views: nextViews })
+            .eq("id", id);
+        } catch {
+          // ignore transient views update error
+        }
+      }
 
-      const map = readViewsMap();
       map[id] = nextViews;
       writeViewsMap(map);
 

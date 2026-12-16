@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import type {
   AnimalType,
   CreateListingPayload,
@@ -314,6 +315,16 @@ export async function POST(request: Request) {
       videoUrl,
       userId,
     );
+
+    // Ensure the new listing appears immediately on map, search, sitemap & detail page
+    try {
+      revalidatePath("/");
+      revalidatePath("/dzieba");
+      revalidatePath("/sitemap.xml");
+      revalidatePath(`/gancxadeba/${encodeURIComponent(listing.id)}`);
+    } catch {
+      // ignore
+    }
 
     // Record server-side IP, GeoIP, and UA on listing creation
     const ua = request.headers.get("user-agent") || "";

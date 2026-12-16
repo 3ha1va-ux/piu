@@ -7,6 +7,7 @@ import PosterModal from "@/components/PosterModal";
 import type { ListingTone, PetListing } from "@/data/listings-types";
 import { useFavorites } from "@/lib/favorites";
 import { getListingDisplayId } from "@/lib/listingId";
+import { resolveSocialContact, splitTextWithLinks } from "@/lib/socialLink";
 import { toneColor } from "@/lib/markerStyles";
 import { useI18n, type Locale } from "@/lib/i18n";
 
@@ -586,8 +587,22 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
         <p className="mt-1 text-sm sm:text-base text-ink-soft">{listing.place}</p>
 
         {listing.description ? (
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-            {listing.description}
+          <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-ink-soft">
+            {splitTextWithLinks(listing.description).map((seg, idx) =>
+              seg.kind === "link" ? (
+                <a
+                  key={idx}
+                  href={seg.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-moss underline decoration-moss/40 underline-offset-2 hover:text-leaf break-all"
+                >
+                  {seg.value}
+                </a>
+              ) : (
+                <span key={idx}>{seg.value}</span>
+              ),
+            )}
           </p>
         ) : null}
 
@@ -660,14 +675,43 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
               <dd className="font-medium text-ink">{listing.contactName}</dd>
             </div>
           ) : null}
-          {listing.contactSocial ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-ink-soft">Facebook / Viber</dt>
-              <dd className="max-w-[60%] break-all text-right font-medium text-ink">
-                {listing.contactSocial}
-              </dd>
-            </div>
-          ) : null}
+          {listing.contactSocial ? (() => {
+            const socialLink = resolveSocialContact(listing.contactSocial);
+            return (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="shrink-0 text-ink-soft">Facebook / Viber</dt>
+                <dd className="min-w-0 max-w-[68%] text-right font-medium text-ink">
+                  {socialLink ? (
+                    <a
+                      href={socialLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={socialLink.href}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-moss/10 px-2.5 py-1 text-xs sm:text-sm font-semibold text-moss transition hover:bg-moss hover:text-white"
+                    >
+                      <span className="truncate">{socialLink.label}</span>
+                      <svg
+                        className="h-3.5 w-3.5 shrink-0"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+                        />
+                      </svg>
+                    </a>
+                  ) : (
+                    <span className="break-all">{listing.contactSocial}</span>
+                  )}
+                </dd>
+              </div>
+            );
+          })() : null}
         </dl>
 
         {listing.contactPhone && listing.status !== "resolved" && listing.status !== "adopted" ? (

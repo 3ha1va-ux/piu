@@ -88,27 +88,46 @@ function cleanAuthUrlParams(): void {
   );
 }
 
+const RETURN_TO_MAX_AGE_MS = 15 * 60 * 1000;
+
 function saveReturnPath(): string | undefined {
   if (typeof window === "undefined") return undefined;
   const currentPath = `${window.location.pathname}${window.location.search}`;
   try {
     if (currentPath && currentPath !== "/") {
-      sessionStorage.setItem(SESSION_RETURN_TO_KEY, currentPath);
+      const payload = JSON.stringify({ path: currentPath, at: Date.now() });
+      sessionStorage.setItem(SESSION_RETURN_TO_KEY, payload);
+      localStorage.setItem(SESSION_RETURN_TO_KEY, payload);
     } else {
       sessionStorage.removeItem(SESSION_RETURN_TO_KEY);
+      localStorage.removeItem(SESSION_RETURN_TO_KEY);
     }
   } catch {
     // ignore storage errors
   }
-  return `${window.location.origin}${currentPath}`;
+  // Always redirect to the whitelisted Site URL origin so Supabase OAuth
+  // never drops the callback on subpaths; consumeReturnPathIfNeeded restores currentPath.
+  return window.location.origin;
 }
 
 function consumeReturnPathIfNeeded(): void {
   if (typeof window === "undefined") return;
   try {
-    const returnTo = sessionStorage.getItem(SESSION_RETURN_TO_KEY);
-    if (!returnTo) return;
+    const raw =
+      sessionStorage.getItem(SESSION_RETURN_TO_KEY) ||
+      localStorage.getItem(SESSION_RETURN_TO_KEY);
+    if (!raw) return;
     sessionStorage.removeItem(SESSION_RETURN_TO_KEY);
+    localStorage.removeItem(SESSION_RETURN_TO_KEY);
+
+    let returnTo = raw;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as { path?: string; at?: number };
+      if (!parsed.path || (parsed.at && Date.now() - parsed.at > RETURN_TO_MAX_AGE_MS)) {
+        return;
+      }
+      returnTo = parsed.path;
+    }
 
     const currentPath = `${window.location.pathname}${window.location.search}`;
     if (

@@ -623,7 +623,7 @@ export default function SearchConsole({
                 </div>
               </fieldset>
 
-              <fieldset>
+              <fieldset className="min-w-0">
                 <legend className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                   {t.search.periodLabel}
                 </legend>
@@ -633,14 +633,14 @@ export default function SearchConsole({
                     aria-label="Date from"
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
+                    className="h-9 w-full min-w-0 max-w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
                   />
                   <input
                     type="date"
                     aria-label="Date to"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
+                    className="h-9 w-full min-w-0 max-w-full rounded-lg border border-moss/15 bg-white px-2 text-base text-ink outline-none focus:border-moss sm:text-xs"
                   />
                 </div>
               </fieldset>

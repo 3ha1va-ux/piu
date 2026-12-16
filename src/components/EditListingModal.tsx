@@ -770,7 +770,7 @@ export default function EditListingModal({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-semibold text-[var(--ink)] mb-1">
                       {t.detail.eventDate}
                     </label>
@@ -778,7 +778,7 @@ export default function EditListingModal({
                       type="date"
                       value={eventDate}
                       onChange={(e) => setEventDate(e.target.value)}
-                      className="h-10 w-full rounded-xl border border-[var(--mist)] bg-white px-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)]"
+                      className="h-10 w-full min-w-0 max-w-full rounded-xl border border-[var(--mist)] bg-white px-3 text-sm text-[var(--ink)] outline-none focus:border-[var(--moss)]"
                     />
                   </div>
                   {tone === "lost" && (

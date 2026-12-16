@@ -124,7 +124,6 @@ export function petListingToDbRow(
     contact_social: listing.contactSocial || null,
     user_id: userId || null,
     status,
-    views: listing.views ?? 0,
     created_at: listing.createdAt || new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
