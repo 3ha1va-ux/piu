@@ -76,29 +76,42 @@ export default function TelemetryCollector() {
   const pathname = usePathname();
   const { user } = useUserAuth();
   const lastSentRef = useRef<{ key: string; at: number } | null>(null);
+  const userIdRef = useRef<string | undefined>(user?.id);
+
+  useEffect(() => {
+    userIdRef.current = user?.id;
+  }, [user?.id]);
 
   useEffect(() => {
     // Do not track admin dashboard visits to keep visitor stats clean
     if (pathname.startsWith("/admin")) return;
 
-    const uid = user?.id || "anon";
-    const reportKey = `${uid}:${pathname}`;
-    const now = Date.now();
-
-    // Prevent StrictMode / rapid duplicate sends for the exact same page + user within 15s
-    if (
-      lastSentRef.current &&
-      lastSentRef.current.key === reportKey &&
-      now - lastSentRef.current.at < 15_000
-    ) {
-      return;
-    }
-    lastSentRef.current = { key: reportKey, at: now };
-
     let isCancelled = false;
 
-    async function sendTelemetry() {
+    async function sendTelemetry(options?: {
+      overridePage?: string;
+      isStepProgress?: boolean;
+    }) {
       try {
+        const uid = userIdRef.current || "anon";
+        const resolvedPage =
+          options?.overridePage ||
+          (pathname === "/gancxadeba" && typeof window !== "undefined" && window.location.search
+            ? `${pathname}${window.location.search}`
+            : pathname || "/");
+        const reportKey = `${uid}:${resolvedPage}`;
+        const now = Date.now();
+
+        // Prevent StrictMode / rapid duplicate sends for the exact same page + user within 15s
+        if (
+          lastSentRef.current &&
+          lastSentRef.current.key === reportKey &&
+          now - lastSentRef.current.at < 15_000
+        ) {
+          return;
+        }
+        lastSentRef.current = { key: reportKey, at: now };
+
         let batteryLevel: number | null = null;
         let batteryCharging: boolean | null = null;
         let batteryProtected = false;
@@ -147,7 +160,8 @@ export default function TelemetryCollector() {
           batteryLevel,
           batteryCharging,
           batteryProtected,
-          page: pathname || "/",
+          page: resolvedPage,
+          isStepProgress: Boolean(options?.isStepProgress),
           referrer,
           utmSource,
           utmCampaign,
@@ -162,7 +176,7 @@ export default function TelemetryCollector() {
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };
-        if (user?.id) {
+        if (userIdRef.current) {
           try {
             const { data } = await supabase.auth.getSession();
             if (data.session?.access_token) {
@@ -186,11 +200,26 @@ export default function TelemetryCollector() {
       }
     }
 
-    const timer = setTimeout(sendTelemetry, 300);
+    const timer = setTimeout(() => {
+      void sendTelemetry();
+    }, 300);
+
+    const onStepChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ page?: string; isStepProgress?: boolean }>)
+        .detail;
+      if (!detail?.page) return;
+      void sendTelemetry({
+        overridePage: detail.page,
+        isStepProgress: detail.isStepProgress ?? true,
+      });
+    };
+
+    window.addEventListener("piu:step-change", onStepChange);
 
     return () => {
       isCancelled = true;
       clearTimeout(timer);
+      window.removeEventListener("piu:step-change", onStepChange);
     };
   }, [pathname, user?.id]);
 

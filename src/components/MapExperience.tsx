@@ -472,7 +472,8 @@ export default function MapExperience() {
           item.animal === next.animal &&
           item.photoIconUrl === next.photoIconUrl &&
           item.mainPhotoIndex === next.mainPhotoIndex &&
-          item.photoUrls?.[0] === next.photoUrls?.[0]
+          item.photoUrls?.[0] === next.photoUrls?.[0] &&
+          (item.views ?? 0) === (next.views ?? 0)
         );
       });
     const sameClusters =

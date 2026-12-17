@@ -5,6 +5,35 @@ import { storeMediaObject } from "@/lib/mediaStorage";
 /** Max upload size accepted before server-side compression (bytes). */
 export const MAX_PHOTO_UPLOAD_BYTES = 12_000_000;
 
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+
+/**
+ * Accept image uploads even when mobile WebViews (Android Gallery / Facebook IAB)
+ * omit `file.type` (sending empty string or `application/octet-stream`).
+ */
+export function isAcceptedImageFile(f: File): boolean {
+  if (f.size <= 0 || f.size > MAX_PHOTO_UPLOAD_BYTES) return false;
+  if (f.type && f.type.startsWith("image/")) return true;
+  if (IMAGE_EXT_RE.test(f.name || "")) return true;
+  if (!f.type || f.type === "application/octet-stream") return true;
+  return false;
+}
+
+function inferImageMeta(file: File): { ext: string; contentType: string } {
+  const mime = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+  if (mime.includes("png") || name.endsWith(".png")) {
+    return { ext: "png", contentType: "image/png" };
+  }
+  if (mime.includes("webp") || name.endsWith(".webp")) {
+    return { ext: "webp", contentType: "image/webp" };
+  }
+  if (mime.includes("avif") || name.endsWith(".avif")) {
+    return { ext: "avif", contentType: "image/avif" };
+  }
+  return { ext: "jpg", contentType: "image/jpeg" };
+}
+
 export type ProcessedListingPhotos = {
   photoUrls: string[];
   photoIconUrl: string;
@@ -40,9 +69,7 @@ export async function processAndStoreListingPhotos(
   files: File[],
   mainPhotoIndex = 0,
 ): Promise<ProcessedListingPhotos | null> {
-  const images = files.filter(
-    (f) => f.type.startsWith("image/") && f.size > 0 && f.size <= MAX_PHOTO_UPLOAD_BYTES,
-  );
+  const images = files.filter(isAcceptedImageFile);
   if (images.length === 0) return null;
 
   const clampedMain = Math.min(
@@ -60,15 +87,11 @@ export async function processAndStoreListingPhotos(
 
     // If sharp is not available (e.g. Lambda without native libvips), store raw image
     if (!sharp) {
-      const ext = file.type.includes("png")
-        ? "png"
-        : file.type.includes("webp")
-        ? "webp"
-        : "jpg";
+      const meta = inferImageMeta(file);
       const full = await storeMediaObject({
-        key: `uploads/${listingId}/photo-${i + 1}.${ext}`,
+        key: `uploads/${listingId}/photo-${i + 1}.${meta.ext}`,
         body: input,
-        contentType: file.type || "image/jpeg",
+        contentType: meta.contentType,
       });
       photoUrls.push(full.url);
       if (i === clampedMain) {
@@ -172,9 +195,7 @@ export async function processAdditionalListingPhotos(
   listingId: string,
   files: File[],
 ): Promise<{ url: string; iconUrl: string }[]> {
-  const images = files.filter(
-    (f) => f.type.startsWith("image/") && f.size > 0 && f.size <= MAX_PHOTO_UPLOAD_BYTES,
-  );
+  const images = files.filter(isAcceptedImageFile);
   if (images.length === 0) return [];
 
   const sharp = await getSharp();
@@ -187,15 +208,11 @@ export async function processAdditionalListingPhotos(
     const slot = `edit-${stamp}-${i + 1}`;
 
     if (!sharp) {
-      const ext = file.type.includes("png")
-        ? "png"
-        : file.type.includes("webp")
-        ? "webp"
-        : "jpg";
+      const meta = inferImageMeta(file);
       const full = await storeMediaObject({
-        key: `uploads/${listingId}/${slot}.${ext}`,
+        key: `uploads/${listingId}/${slot}.${meta.ext}`,
         body: input,
-        contentType: file.type || "image/jpeg",
+        contentType: meta.contentType,
       });
       results.push({ url: full.url, iconUrl: full.url });
       continue;

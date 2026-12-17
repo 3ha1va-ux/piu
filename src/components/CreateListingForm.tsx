@@ -19,6 +19,7 @@ import { supabase } from "@/lib/supabase";
 import { useI18n, type Locale } from "@/lib/i18n";
 import {
   emptyListingForm,
+  isLikelyImageFile,
   preparePhoto,
   TRI_STATE_OPTIONS,
   type ListingFormState,
@@ -28,7 +29,7 @@ import {
   loadListingDraftMedia,
   saveListingDraftMedia,
 } from "@/lib/listingDraftStorage";
-import { trackMetaPixelEvent } from "@/lib/trackAction";
+import { trackFailureEvent, trackMetaPixelEvent } from "@/lib/trackAction";
 import { markListingsDirty } from "@/lib/listingsFreshness";
 
 type PlaceSuggestion = {
@@ -667,6 +668,40 @@ export default function CreateListingForm() {
     setError(null);
   }
 
+  const prevTrackedSlugRef = useRef<string | null>(null);
+
+  // Reflect current form step in the URL (?etapi=1-tipi .. 4-kontaqti / 5-gamoqveynda)
+  // without polluting browser history (replaceState), and notify TelemetryCollector
+  // so analytics shows exactly which step visitors reach or drop off at.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const stepSlugs: Record<number, string> = {
+      1: "1-tipi",
+      2: "2-agwera",
+      3: "3-adgili",
+      4: "4-kontaqti",
+    };
+    const slug = doneId ? "5-gamoqveynda" : (stepSlugs[step] ?? "1-tipi");
+    const nextPath = `/gancxadeba?etapi=${slug}`;
+    try {
+      if (`${window.location.pathname}${window.location.search}` !== nextPath) {
+        window.history.replaceState(null, "", nextPath);
+      }
+    } catch {
+      // ignore history errors
+    }
+
+    const prevSlug = prevTrackedSlugRef.current;
+    prevTrackedSlugRef.current = slug;
+    if (prevSlug !== null && prevSlug !== slug) {
+      window.dispatchEvent(
+        new CustomEvent("piu:step-change", {
+          detail: { page: nextPath, isStepProgress: true },
+        }),
+      );
+    }
+  }, [step, doneId]);
+
   useEffect(() => {
     return () => {
       for (const url of previews) URL.revokeObjectURL(url);
@@ -923,11 +958,14 @@ export default function CreateListingForm() {
 
   async function processSelectedFiles(files: File[]) {
     if (files.length === 0) return;
-    const imageFiles = files.filter(
-      (f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|avif)$/i.test(f.name)
-    );
+    const imageFiles = files.filter(isLikelyImageFile);
     if (imageFiles.length === 0) {
       setError(copy.errImageFilesOnly);
+      trackFailureEvent({
+        context: "photo_process",
+        message: `არასწორი ფოტოს ტიპი: ${files.map((f) => f.type || f.name).join(", ").slice(0, 120)}`,
+        page: "/gancxadeba",
+      });
       return;
     }
     const remainingSlots = Math.max(0, 3 - form.photos.length);
@@ -951,6 +989,11 @@ export default function CreateListingForm() {
     } catch (err) {
       console.error("Photo processing error:", err);
       setError(copy.errPhotoProcess);
+      trackFailureEvent({
+        context: "photo_process",
+        message: err instanceof Error ? err.message : copy.errPhotoProcess,
+        page: "/gancxadeba",
+      });
     } finally {
       setIsProcessingPhotos(false);
     }
@@ -979,6 +1022,11 @@ export default function CreateListingForm() {
     const file = e.target.files?.[0] ?? null;
     if (file && file.size > 20_000_000) {
       setError(copy.errVideoMax);
+      trackFailureEvent({
+        context: "video_upload",
+        message: `ვიდეო > 20MB (${(file.size / (1024 * 1024)).toFixed(1)}MB)`,
+        page: "/gancxadeba",
+      });
       e.target.value = "";
       return;
     }
@@ -1086,12 +1134,24 @@ export default function CreateListingForm() {
     setError(null);
 
     try {
-      const {
+      let {
         data: { session },
       } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        const refreshed = await supabase.auth.refreshSession().catch(() => null);
+        if (refreshed?.data?.session?.access_token) {
+          session = refreshed.data.session;
+        }
+      }
       const accessToken = session?.access_token;
       if (!accessToken) {
         setError(copy.errSessionExpired);
+        trackFailureEvent({
+          context: "listing_submit",
+          message: "სესიის ტოკენი ვერ მოიძებნა გამოქვეყნებისას",
+          status: 401,
+          page: "/gancxadeba",
+        });
         return;
       }
 
@@ -1115,8 +1175,28 @@ export default function CreateListingForm() {
       if (form.sex) body.set("sex", form.sex);
       if (form.hasCollar) body.set("hasCollar", form.hasCollar);
       if (form.hasChip) body.set("hasChip", form.hasChip);
-      for (const photo of form.photos) body.append("photos", photo);
+      let photosTotalBytes = 0;
+      for (const photo of form.photos) {
+        photosTotalBytes += photo.size;
+        body.append("photos", photo);
+      }
       body.set("mainPhotoIndex", String(form.mainPhotoIndex));
+
+      const isLocalDevHost =
+        typeof window !== "undefined" &&
+        (window.location.hostname === "localhost" ||
+          window.location.hostname === "127.0.0.1");
+
+      if (!isLocalDevHost && photosTotalBytes > 4_200_000) {
+        setError(copy.errPayloadTooLarge);
+        trackFailureEvent({
+          context: "photo_process",
+          message: `ფოტოების ჯამური ზომა > 4.2MB (${(photosTotalBytes / (1024 * 1024)).toFixed(1)}MB)`,
+          status: 413,
+          page: "/gancxadeba",
+        });
+        return;
+      }
 
       if (form.video) {
         const uploadUrlRes = await fetch("/api/listings/upload-url", {
@@ -1148,6 +1228,12 @@ export default function CreateListingForm() {
           });
           if (!putRes.ok) {
             setError(copy.errVideoUpload);
+            trackFailureEvent({
+              context: "video_upload",
+              message: `R2 PUT ვიდეოს ატვირთვა ჩავარდა (${putRes.status})`,
+              status: putRes.status,
+              page: "/gancxadeba",
+            });
             return;
           }
           body.set("videoUrl", uploadMeta.publicUrl);
@@ -1160,18 +1246,27 @@ export default function CreateListingForm() {
           const errJson = (await uploadUrlRes.json().catch(() => null)) as {
             error?: string;
           } | null;
-          setError(errJson?.error || copy.errVideoUpload);
+          const msg = errJson?.error || copy.errVideoUpload;
+          setError(msg);
+          trackFailureEvent({
+            context: "video_upload",
+            message: msg,
+            status: uploadUrlRes.status,
+            page: "/gancxadeba",
+          });
           return;
         } else {
-          const isLocalDev =
-            typeof window !== "undefined" &&
-            (window.location.hostname === "localhost" ||
-              window.location.hostname === "127.0.0.1");
-          const fallbackLimit = isLocalDev ? 20_000_000 : 3_500_000;
+          const fallbackLimit = isLocalDevHost ? 20_000_000 : 3_500_000;
           if (form.video.size <= fallbackLimit) {
             body.set("video", form.video);
           } else {
             setError(copy.errVideoTooLargeFallback);
+            trackFailureEvent({
+              context: "video_upload",
+              message: `ვიდეო > fallback ლიმიტი (${(form.video.size / (1024 * 1024)).toFixed(1)}MB, upload-url ${uploadUrlRes.status})`,
+              status: uploadUrlRes.status,
+              page: "/gancxadeba",
+            });
             return;
           }
         }
@@ -1198,12 +1293,28 @@ export default function CreateListingForm() {
       } catch {
         if (res.status === 413) {
           setError(copy.errPayloadTooLarge);
+          trackFailureEvent({
+            context: "listing_submit",
+            message: `413 Payload Too Large (ფოტოები: ${(photosTotalBytes / 1024).toFixed(0)}KB)`,
+            status: 413,
+            page: "/gancxadeba",
+          });
           return;
         }
       }
 
       if (!res.ok || !data.listing) {
-        setError(data.error ?? copy.errSaveFailed);
+        const errMsg = data.error ?? copy.errSaveFailed;
+        setError(errMsg);
+        // Server already logs 4xx/5xx for /api/listings, except edge/proxy responses (413/502/504)
+        if (res.status === 413 || res.status >= 502 || !data.error) {
+          trackFailureEvent({
+            context: "listing_submit",
+            message: `${errMsg} (HTTP ${res.status})`,
+            status: res.status,
+            page: "/gancxadeba",
+          });
+        }
         return;
       }
 
@@ -1214,8 +1325,13 @@ export default function CreateListingForm() {
         content_category: form.tone || "listing",
       });
       setDoneId(data.listing.id);
-    } catch {
+    } catch (err) {
       setError(copy.errNetwork);
+      trackFailureEvent({
+        context: "listing_submit",
+        message: err instanceof Error ? `ქსელის შეცდომა: ${err.message}` : copy.errNetwork,
+        page: "/gancxadeba",
+      });
     } finally {
       setSubmitting(false);
     }

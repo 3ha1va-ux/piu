@@ -3,8 +3,10 @@ import {
   normalizeTrafficSource,
   recordActionEvent,
   recordBotHit,
+  recordFailureEvent,
   recordVisitorSession,
   type ActionEventName,
+  type FailureContext,
 } from "@/lib/telemetryStore";
 import { supabaseAdmin } from "@/lib/supabase";
 import {
@@ -22,6 +24,16 @@ const VALID_ACTION_EVENTS = new Set<ActionEventName>([
   "share_click",
   "poster_open",
   "route_click",
+]);
+
+const VALID_FAILURE_CONTEXTS = new Set<FailureContext>([
+  "listing_submit",
+  "photo_process",
+  "video_upload",
+  "auth_google",
+  "auth_email",
+  "auth_callback",
+  "listing_edit",
 ]);
 
 function parseUserAgent(ua: string) {
@@ -85,6 +97,88 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, event: ev });
     }
 
+    // Client-side failure / error telemetry (strictly allowlisted & length-capped)
+    if (body.type === "error") {
+      const ctx = typeof body.context === "string" ? body.context : "";
+      const rawMsg = typeof body.message === "string" ? body.message.trim() : "";
+      if (!VALID_FAILURE_CONTEXTS.has(ctx as FailureContext) || !rawMsg) {
+        return NextResponse.json({ ok: true, ignored: true });
+      }
+
+      const errDeviceType: "mobile" | "desktop" | "tablet" =
+        /ipad|android(?!.*mobile)/i.test(ua)
+          ? "tablet"
+          : /mobile|android|iphone|ipod/i.test(ua)
+          ? "mobile"
+          : "desktop";
+      const errPage =
+        typeof body.page === "string" && body.page.trim()
+          ? body.page.trim().slice(0, 120)
+          : "/";
+      const errStatus =
+        typeof body.status === "number" &&
+        Number.isFinite(body.status) &&
+        body.status >= 100 &&
+        body.status <= 599
+          ? Math.trunc(body.status)
+          : undefined;
+
+      let errUserId: string | undefined;
+      let errUserEmail: string | undefined;
+      const errAuthHeader = request.headers.get("authorization");
+      if (errAuthHeader?.startsWith("Bearer ")) {
+        const token = errAuthHeader.slice(7).trim();
+        if (token) {
+          try {
+            const { data } = await supabaseAdmin.auth.getUser(token);
+            if (data?.user?.id) {
+              errUserId = data.user.id;
+              errUserEmail = data.user.email || undefined;
+            }
+          } catch {
+            // non-blocking
+          }
+        }
+      }
+
+      await recordFailureEvent({
+        context: ctx as FailureContext,
+        message: rawMsg,
+        status: errStatus,
+        page: errPage,
+        ip: rawIp.slice(0, 64),
+        city: geo.city,
+        country: geo.country,
+        deviceType: errDeviceType,
+        browser: uaBrowser,
+        os: uaOs,
+        userId: errUserId,
+        userEmail: errUserEmail,
+      });
+
+      if (errUserId) {
+        try {
+          await recordUserTelemetryEvent({
+            userId: errUserId,
+            ip: rawIp,
+            city: geo.city,
+            country: geo.country,
+            action: "error",
+            page: errPage,
+            deviceType: errDeviceType,
+            os: uaOs,
+            browser: uaBrowser,
+            userAgent: ua,
+            details: `[${ctx}${errStatus ? ` ${errStatus}` : ""}] ${rawMsg.slice(0, 160)}`,
+          });
+        } catch {
+          // non-blocking
+        }
+      }
+
+      return NextResponse.json({ ok: true, logged: true });
+    }
+
     const deviceType: "mobile" | "desktop" | "tablet" =
       body.deviceType === "mobile" ||
       body.deviceType === "tablet" ||
@@ -141,38 +235,43 @@ export async function POST(request: Request) {
       }
     }
 
-    const session = await recordVisitorSession({
-      visitorId: asString(body.visitorId, rawIp, 40),
-      ip: rawIp.slice(0, 64),
-      city: geo.city,
-      country: geo.country,
-      deviceType,
-      screenResolution: asString(body.screenResolution, "უცნობი", 32),
-      viewport: asString(body.viewport, "უცნობი", 32),
-      browser: asString(body.browser, uaBrowser, 40),
-      os: asString(body.os, uaOs, 40),
-      language: asString(body.language, "ka", 24),
-      batteryLevel:
-        typeof body.batteryLevel === "number" &&
-        Number.isFinite(body.batteryLevel) &&
-        body.batteryLevel >= 0 &&
-        body.batteryLevel <= 100
-          ? Math.round(body.batteryLevel)
-          : null,
-      batteryCharging:
-        typeof body.batteryCharging === "boolean" ? body.batteryCharging : null,
-      batteryProtected: Boolean(body.batteryProtected),
-      page: asString(body.page, "/", 120),
-      referrer,
-      source,
-      utmCampaign,
-      connectionType:
-        typeof body.connectionType === "string" && body.connectionType.trim()
-          ? body.connectionType.trim().slice(0, 24)
-          : undefined,
-      userId,
-      userEmail,
-    });
+    const isStepProgress = Boolean(body.isStepProgress);
+
+    const session = await recordVisitorSession(
+      {
+        visitorId: asString(body.visitorId, rawIp, 40),
+        ip: rawIp.slice(0, 64),
+        city: geo.city,
+        country: geo.country,
+        deviceType,
+        screenResolution: asString(body.screenResolution, "უცნობი", 32),
+        viewport: asString(body.viewport, "უცნობი", 32),
+        browser: asString(body.browser, uaBrowser, 40),
+        os: asString(body.os, uaOs, 40),
+        language: asString(body.language, "ka", 24),
+        batteryLevel:
+          typeof body.batteryLevel === "number" &&
+          Number.isFinite(body.batteryLevel) &&
+          body.batteryLevel >= 0 &&
+          body.batteryLevel <= 100
+            ? Math.round(body.batteryLevel)
+            : null,
+        batteryCharging:
+          typeof body.batteryCharging === "boolean" ? body.batteryCharging : null,
+        batteryProtected: Boolean(body.batteryProtected),
+        page: asString(body.page, "/", 120),
+        referrer,
+        source,
+        utmCampaign,
+        connectionType:
+          typeof body.connectionType === "string" && body.connectionType.trim()
+            ? body.connectionType.trim().slice(0, 24)
+            : undefined,
+        userId,
+        userEmail,
+      },
+      { isStepProgress },
+    );
 
     // Also persist to the signed-in user's private moderation dossier
     if (userId) {

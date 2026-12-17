@@ -137,6 +137,7 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
   const [posterOpen, setPosterOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
+  const [views, setViews] = useState<number>(() => listing.views ?? 0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
   const [mediaFit, setMediaFit] = useState<"height" | "width">("height");
@@ -183,24 +184,49 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
   const eventLabel = formatDate(listing.eventDate);
   const createdLabel = formatDate(listing.createdAt);
 
-  // Record listing view once per browser session
+  // Record listing view once per browser session and sync live count
   useEffect(() => {
-    if (!listing?.id) return;
+    if (!listing?.id || typeof window === "undefined") return;
+    let cancelled = false;
     const sessionKey = `viewed_${listing.id}`;
-    if (typeof window !== "undefined") {
-      try {
-        if (!sessionStorage.getItem(sessionKey)) {
-          sessionStorage.setItem(sessionKey, "1");
-          fetch("/api/listings/view", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: listing.id }),
-          }).catch(() => {});
+    try {
+      const existing = sessionStorage.getItem(sessionKey);
+      if (existing) {
+        const savedCount = Number(existing);
+        if (Number.isFinite(savedCount) && savedCount > 0) {
+          queueMicrotask(() => {
+            if (!cancelled) setViews((prev) => Math.max(prev, savedCount));
+          });
         }
-      } catch {
-        // ignore
+        return () => {
+          cancelled = true;
+        };
       }
+      sessionStorage.setItem(sessionKey, "1");
+      fetch("/api/listings/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: listing.id }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { views?: number } | null) => {
+          const next = Number(json?.views);
+          if (!cancelled && Number.isFinite(next) && next > 0) {
+            setViews((prev) => Math.max(prev, next));
+            try {
+              sessionStorage.setItem(sessionKey, String(next));
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // ignore
     }
+    return () => {
+      cancelled = true;
+    };
   }, [listing?.id]);
 
   // Pause inline video when lightbox opens so audio never plays twice
@@ -533,6 +559,28 @@ export default function ListingDetailView({ listing }: { listing: PetListing }) 
             {caption(listing.animal, listing.tone)}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              title={`${views} ${t.detail.views}`}
+              aria-label={`${views} ${t.detail.views}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-moss/15 bg-paper px-2 py-1 text-[11px] font-semibold tabular-nums text-ink-soft"
+            >
+              <svg
+                className="h-3.5 w-3.5 opacity-75"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>{views}</span>
+            </span>
             <button
               type="button"
               onClick={handleCopyId}

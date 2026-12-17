@@ -10,10 +10,15 @@ import type {
   TriState,
 } from "@/data/listings-types";
 import { findNearestLocalPlace } from "@/data/georgiaPlaces";
-import { preparePhoto, TRI_STATE_OPTIONS } from "@/lib/listingForm";
+import {
+  isLikelyImageFile,
+  preparePhoto,
+  TRI_STATE_OPTIONS,
+} from "@/lib/listingForm";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Locale } from "@/lib/i18n";
 import { markListingsDirty } from "@/lib/listingsFreshness";
+import { trackFailureEvent } from "@/lib/trackAction";
 
 const LocationPickerMap = dynamic(
   () => import("@/components/LocationPickerMap"),
@@ -305,9 +310,7 @@ export default function EditListingModal({
 
   const handleAddPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const imageFiles = Array.from(files).filter((f) =>
-      f.type.startsWith("image/"),
-    );
+    const imageFiles = Array.from(files).filter(isLikelyImageFile);
     if (imageFiles.length === 0) {
       setError(copy.errImageOnly);
       return;
@@ -488,10 +491,20 @@ export default function EditListingModal({
         markListingsDirty();
         onSaved(json.listing);
       } else {
-        setError(json?.error || copy.errSave);
+        const msg = json?.error || copy.errSave;
+        setError(msg);
+        trackFailureEvent({
+          context: "listing_edit",
+          message: msg,
+          status: res.status,
+        });
       }
-    } catch {
+    } catch (err) {
       setError(copy.errNetwork);
+      trackFailureEvent({
+        context: "listing_edit",
+        message: err instanceof Error ? err.message : copy.errNetwork,
+      });
     } finally {
       setSaving(false);
     }

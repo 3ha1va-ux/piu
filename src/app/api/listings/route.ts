@@ -29,6 +29,7 @@ import {
   parseUaSimple,
   recordUserTelemetryEvent,
 } from "@/lib/userTelemetry";
+import { recordFailureEvent } from "@/lib/telemetryStore";
 
 export const runtime = "nodejs";
 
@@ -104,6 +105,51 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  let authedUserId: string | undefined;
+  let authedUserEmail: string | undefined;
+  const clientIp = extractClientIp(request);
+  const ua = request.headers.get("user-agent") || "";
+  const parsedUa = parseUaSimple(ua);
+  const geo = extractGeoFromRequest(request);
+
+  const logSubmitFailure = (message: string, status: number) => {
+    after(async () => {
+      try {
+        await recordFailureEvent({
+          context: "listing_submit",
+          message,
+          status,
+          page: "/gancxadeba",
+          ip: clientIp,
+          city: geo.city,
+          country: geo.country,
+          deviceType: parsedUa.deviceType,
+          browser: parsedUa.browser,
+          os: parsedUa.os,
+          userId: authedUserId,
+          userEmail: authedUserEmail,
+        });
+        if (authedUserId) {
+          await recordUserTelemetryEvent({
+            userId: authedUserId,
+            ip: clientIp,
+            city: geo.city,
+            country: geo.country,
+            action: "error",
+            page: "/gancxadeba",
+            deviceType: parsedUa.deviceType,
+            os: parsedUa.os,
+            browser: parsedUa.browser,
+            userAgent: ua,
+            details: `[listing_submit ${status}] ${message.slice(0, 160)}`,
+          });
+        }
+      } catch {
+        // non-blocking
+      }
+    });
+  };
+
   try {
     const form = await request.formData();
 
@@ -149,7 +195,8 @@ export async function POST(request: Request) {
     }
 
     const userId = user.id;
-    const clientIp = extractClientIp(request);
+    authedUserId = user.id;
+    authedUserEmail = user.email || undefined;
 
     // Enforce Admin IP / Email blocklist
     const adminConfig = await getAdminConfig();
@@ -169,6 +216,7 @@ export async function POST(request: Request) {
         .eq("status", "active");
 
       if (count !== null && count >= 3) {
+        logSubmitFailure("მაქს. 3 აქტიური განცხადების ლიმიტი ამოწურულია", 429);
         return NextResponse.json(
           {
             error:
@@ -235,6 +283,7 @@ export async function POST(request: Request) {
       .slice(0, 3);
 
     if (photos.length === 0) {
+      logSubmitFailure("ფოტო არ იყო მიმაგრებული ან >12MB", 400);
       return NextResponse.json(
         { error: "ატვირთე მინიმუმ ერთი ფოტო (მაქს. 12MB თითო)" },
         { status: 400 },
@@ -305,6 +354,7 @@ export async function POST(request: Request) {
       mainPhotoIndex,
     );
     if (!savedPhotos || savedPhotos.photoUrls.length === 0) {
+      logSubmitFailure("ფოტოს სერვერული დამუშავება/ატვირთვა ვერ მოხერხდა", 400);
       return NextResponse.json(
         { error: "ფოტოს ატვირთვა ვერ მოხერხდა" },
         { status: 400 },
@@ -332,9 +382,6 @@ export async function POST(request: Request) {
     }
 
     // Record server-side IP, GeoIP, and UA reliably after sending response
-    const ua = request.headers.get("user-agent") || "";
-    const parsedUa = parseUaSimple(ua);
-    const geo = extractGeoFromRequest(request);
     after(async () => {
       try {
         await recordUserTelemetryEvent({
@@ -356,7 +403,10 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ listing }, { status: 201 });
-  } catch {
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error("POST /api/listings unhandled error:", errMsg);
+    logSubmitFailure(errMsg || "უცნობი სერვერის შეცდომა", 500);
     return NextResponse.json(
       { error: "განცხადების შენახვა ვერ მოხერხდა" },
       { status: 500 },

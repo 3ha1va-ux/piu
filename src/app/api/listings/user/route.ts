@@ -1,7 +1,11 @@
 import { after, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin, dbRowToPetListing, type DbListingRow } from "@/lib/supabase";
-import { deleteUserListing, updateUserListing } from "@/lib/userListingsStore";
+import {
+  deleteUserListing,
+  loadListingViewsMap,
+  updateUserListing,
+} from "@/lib/userListingsStore";
 import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
 import {
   extractClientIp,
@@ -69,18 +73,27 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { data, error } = await supabaseAdmin
-      .from("listings")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+    const [{ data, error }, viewsMap] = await Promise.all([
+      supabaseAdmin
+        .from("listings")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false }),
+      loadListingViewsMap(),
+    ]);
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     const listings = Array.isArray(data)
-      ? (data as DbListingRow[]).map(dbRowToPetListing)
+      ? (data as DbListingRow[]).map((row) => {
+          const mapped = dbRowToPetListing(row);
+          return {
+            ...mapped,
+            views: Math.max(mapped.views || 0, Number(viewsMap[mapped.id]) || 0),
+          };
+        })
       : [];
 
     return NextResponse.json({ listings });

@@ -10,6 +10,7 @@ const TELEMETRY_FILE = path.join(DATA_DIR, "telemetry.json");
 const R2_TELEMETRY_KEY = "data/analytics-telemetry-v2.json";
 
 export const MAX_RECENT_SESSIONS = 500;
+export const MAX_RECENT_ERRORS = 100;
 const MAX_DAILY_BUCKETS = 365;
 const UNIQUE_HASH_RETENTION_DAYS = 95;
 const MAX_UNIQUE_HASHES_PER_DAY = 10_000;
@@ -63,6 +64,32 @@ export type VisitorSession = {
   createdAt: string;
 };
 
+export type FailureContext =
+  | "listing_submit"
+  | "photo_process"
+  | "video_upload"
+  | "auth_google"
+  | "auth_email"
+  | "auth_callback"
+  | "listing_edit";
+
+export type FailureEventEntry = {
+  id: string;
+  at: string;
+  context: FailureContext;
+  message: string;
+  status?: number;
+  page: string;
+  ip: string;
+  city?: string;
+  country?: string;
+  deviceType: "mobile" | "desktop" | "tablet";
+  browser: string;
+  os: string;
+  userId?: string;
+  userEmail?: string;
+};
+
 export type SearchStatEntry = {
   query: string;
   count: number;
@@ -97,6 +124,7 @@ export type TelemetryData = {
   totalSearches: number;
   totalBotHits: number;
   sessions: VisitorSession[];
+  errors: FailureEventEntry[];
   daily: Record<string, DailyBucket>;
   // Legacy / all-time aggregates
   deviceCounts: { mobile: number; desktop: number; tablet: number };
@@ -156,6 +184,7 @@ function createEmptyStore(): TelemetryData {
     totalSearches: 0,
     totalBotHits: 0,
     sessions: [],
+    errors: [],
     daily: {},
     deviceCounts: { mobile: 0, desktop: 0, tablet: 0 },
     browserCounts: {},
@@ -216,6 +245,10 @@ function normalizeStore(raw: unknown): TelemetryData {
     ? (obj.sessions as VisitorSession[]).slice(0, MAX_RECENT_SESSIONS)
     : [];
 
+  const errors = Array.isArray(obj.errors)
+    ? (obj.errors as FailureEventEntry[]).slice(0, MAX_RECENT_ERRORS)
+    : [];
+
   const daily =
     obj.daily && typeof obj.daily === "object" && !Array.isArray(obj.daily)
       ? (obj.daily as Record<string, DailyBucket>)
@@ -251,6 +284,7 @@ function normalizeStore(raw: unknown): TelemetryData {
         ? obj.totalBotHits
         : 0,
     sessions,
+    errors,
     daily,
     deviceCounts: {
       mobile: Number(deviceRaw.mobile) || 0,
@@ -435,19 +469,21 @@ export function normalizeTrafficSource(
 
 export async function recordVisitorSession(
   session: Omit<VisitorSession, "id" | "createdAt" | "isNewVisitor">,
+  options?: { isStepProgress?: boolean },
 ): Promise<VisitorSession> {
   return withLock(async () => {
     const store = await loadTelemetryStore();
     const now = new Date();
     const nowIso = now.toISOString();
     const { dateKey, hourKey } = getGeorgiaDateParts(now);
+    const isStepProgress = Boolean(options?.isStepProgress);
 
     const visitorSeed = session.visitorId?.trim() || session.ip || "anon";
     const vHash = shortHash(visitorSeed);
 
     // Check all-time unique visitor
     const isAllTimeNew = !store.allTimeVisitorHashes.includes(vHash);
-    if (isAllTimeNew) {
+    if (isAllTimeNew && !isStepProgress) {
       store.totalUniqueVisitors += 1;
       store.allTimeVisitorHashes.push(vHash);
       if (store.allTimeVisitorHashes.length > MAX_ALL_TIME_HASHES) {
@@ -461,11 +497,11 @@ export async function recordVisitorSession(
       ...session,
       id: `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       visitorId: vHash,
-      isNewVisitor: isAllTimeNew,
+      isNewVisitor: !isStepProgress && isAllTimeNew,
       createdAt: nowIso,
     };
 
-    // 1. Update rolling last 500 sessions
+    // 1. Update rolling last 500 sessions (includes step progress so admin sees exact drop-off step)
     store.sessions.unshift(newSession);
     if (store.sessions.length > MAX_RECENT_SESSIONS) {
       store.sessions = store.sessions.slice(0, MAX_RECENT_SESSIONS);
@@ -476,64 +512,69 @@ export async function recordVisitorSession(
       store.daily[dateKey] = createEmptyBucket(dateKey);
     }
     const bucket = store.daily[dateKey];
-    bucket.visits += 1;
-    bucket.hourly[hourKey] = (bucket.hourly[hourKey] || 0) + 1;
 
-    if (!bucket.uniqueHashes) bucket.uniqueHashes = [];
-    if (!bucket.uniqueHashes.includes(vHash)) {
-      bucket.uniqueCount += 1;
-      if (bucket.uniqueHashes.length < MAX_UNIQUE_HASHES_PER_DAY) {
-        bucket.uniqueHashes.push(vHash);
-      }
-    }
-
-    const sourceLabel = session.source || "პირდაპირი (Direct)";
-    const cityLabel = session.city
-      ? session.country
-        ? `${session.city}, ${session.country}`
-        : session.city
-      : session.country || "";
-
-    // Increment daily aggregates
-    if (session.deviceType === "mobile") bucket.deviceCounts.mobile += 1;
-    else if (session.deviceType === "tablet") bucket.deviceCounts.tablet += 1;
-    else bucket.deviceCounts.desktop += 1;
-
-    incCapped(bucket.browserCounts, session.browser || "სხვა", 30);
-    incCapped(bucket.osCounts, session.os || "სხვა", 30);
-    incCapped(bucket.resolutionCounts, session.screenResolution || "უცნობი", 80);
+    // Always track pageCounts so `/gancxadeba?etapi=1-tipi` -> `4-kontaqti` forms a clean drop-off funnel
     incCapped(bucket.pageCounts, session.page || "/", 150);
-    incCapped(bucket.sourceCounts, sourceLabel, 60);
-    if (session.utmCampaign) {
-      incCapped(bucket.campaignCounts, session.utmCampaign, 60);
-    }
-    if (cityLabel) {
-      incCapped(bucket.cityCounts, cityLabel, 80);
-    }
-
-    // 3. Increment all-time aggregates
-    store.totalVisits += 1;
-    if (session.deviceType === "mobile") store.deviceCounts.mobile += 1;
-    else if (session.deviceType === "tablet") store.deviceCounts.tablet += 1;
-    else store.deviceCounts.desktop += 1;
-
-    incCapped(store.browserCounts, session.browser || "სხვა", 40);
-    incCapped(store.osCounts, session.os || "სხვა", 40);
-    incCapped(store.resolutionCounts, session.screenResolution || "უცნობი", 120);
     incCapped(store.pageCounts, session.page || "/", 250);
-    incCapped(store.sourceCounts, sourceLabel, 100);
-    if (session.utmCampaign) {
-      incCapped(store.campaignCounts, session.utmCampaign, 100);
-    }
-    if (cityLabel) {
-      incCapped(store.cityCounts, cityLabel, 120);
-    }
 
-    // Track listing detail views automatically in funnel
-    if (session.page.startsWith("/gancxadeba/") && session.page.length > 12) {
-      if (!bucket.actions) bucket.actions = createEmptyActions();
-      bucket.actions.listing_view = (bucket.actions.listing_view || 0) + 1;
-      store.actions.listing_view = (store.actions.listing_view || 0) + 1;
+    if (!isStepProgress) {
+      bucket.visits += 1;
+      bucket.hourly[hourKey] = (bucket.hourly[hourKey] || 0) + 1;
+
+      if (!bucket.uniqueHashes) bucket.uniqueHashes = [];
+      if (!bucket.uniqueHashes.includes(vHash)) {
+        bucket.uniqueCount += 1;
+        if (bucket.uniqueHashes.length < MAX_UNIQUE_HASHES_PER_DAY) {
+          bucket.uniqueHashes.push(vHash);
+        }
+      }
+
+      const sourceLabel = session.source || "პირდაპირი (Direct)";
+      const cityLabel = session.city
+        ? session.country
+          ? `${session.city}, ${session.country}`
+          : session.city
+        : session.country || "";
+
+      // Increment daily aggregates
+      if (session.deviceType === "mobile") bucket.deviceCounts.mobile += 1;
+      else if (session.deviceType === "tablet") bucket.deviceCounts.tablet += 1;
+      else bucket.deviceCounts.desktop += 1;
+
+      incCapped(bucket.browserCounts, session.browser || "სხვა", 30);
+      incCapped(bucket.osCounts, session.os || "სხვა", 30);
+      incCapped(bucket.resolutionCounts, session.screenResolution || "უცნობი", 80);
+      incCapped(bucket.sourceCounts, sourceLabel, 60);
+      if (session.utmCampaign) {
+        incCapped(bucket.campaignCounts, session.utmCampaign, 60);
+      }
+      if (cityLabel) {
+        incCapped(bucket.cityCounts, cityLabel, 80);
+      }
+
+      // 3. Increment all-time aggregates
+      store.totalVisits += 1;
+      if (session.deviceType === "mobile") store.deviceCounts.mobile += 1;
+      else if (session.deviceType === "tablet") store.deviceCounts.tablet += 1;
+      else store.deviceCounts.desktop += 1;
+
+      incCapped(store.browserCounts, session.browser || "სხვა", 40);
+      incCapped(store.osCounts, session.os || "სხვა", 40);
+      incCapped(store.resolutionCounts, session.screenResolution || "უცნობი", 120);
+      incCapped(store.sourceCounts, sourceLabel, 100);
+      if (session.utmCampaign) {
+        incCapped(store.campaignCounts, session.utmCampaign, 100);
+      }
+      if (cityLabel) {
+        incCapped(store.cityCounts, cityLabel, 120);
+      }
+
+      // Track listing detail views automatically in funnel
+      if (session.page.startsWith("/gancxadeba/") && session.page.length > 12) {
+        if (!bucket.actions) bucket.actions = createEmptyActions();
+        bucket.actions.listing_view = (bucket.actions.listing_view || 0) + 1;
+        store.actions.listing_view = (store.actions.listing_view || 0) + 1;
+      }
     }
 
     pruneOldDailyBuckets(store);
@@ -610,6 +651,57 @@ export async function recordSearchQuery(params: {
 
     bumpSearch(bucket.searches, 120);
     bumpSearch(store.searches, 250);
+
+    await persistTelemetryStore(store);
+  });
+}
+
+export async function recordFailureEvent(params: {
+  context: FailureContext;
+  message: string;
+  status?: number;
+  page?: string;
+  ip: string;
+  city?: string;
+  country?: string;
+  deviceType?: "mobile" | "desktop" | "tablet";
+  browser?: string;
+  os?: string;
+  userId?: string;
+  userEmail?: string;
+}): Promise<void> {
+  const cleanMessage = (params.message || "")
+    .replace(/[\r\n\t]+/g, " ")
+    .trim()
+    .slice(0, 180);
+  if (!cleanMessage) return;
+
+  await withLock(async () => {
+    const store = await loadTelemetryStore();
+    const entry: FailureEventEntry = {
+      id: `err-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      at: new Date().toISOString(),
+      context: params.context,
+      message: cleanMessage,
+      status:
+        typeof params.status === "number" && Number.isFinite(params.status)
+          ? Math.trunc(params.status)
+          : undefined,
+      page: (params.page || "/").trim().slice(0, 120) || "/",
+      ip: (params.ip || "unknown").trim().slice(0, 64),
+      city: params.city,
+      country: params.country,
+      deviceType: params.deviceType || "desktop",
+      browser: (params.browser || "სხვა").slice(0, 40),
+      os: (params.os || "სხვა").slice(0, 40),
+      userId: params.userId,
+      userEmail: params.userEmail,
+    };
+
+    store.errors.unshift(entry);
+    if (store.errors.length > MAX_RECENT_ERRORS) {
+      store.errors.length = MAX_RECENT_ERRORS;
+    }
 
     await persistTelemetryStore(store);
   });
@@ -907,5 +999,6 @@ export async function getTelemetrySummary(range: AnalyticsRange = "7d") {
       chargingCount,
     },
     recentSessions: store.sessions.slice(0, MAX_RECENT_SESSIONS),
+    recentErrors: store.errors.slice(0, MAX_RECENT_ERRORS),
   };
 }

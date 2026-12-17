@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase";
 import {
@@ -12,6 +12,7 @@ import {
   parseUaSimple,
   recordUserTelemetryEvent,
 } from "@/lib/userTelemetry";
+import { recordFailureEvent } from "@/lib/telemetryStore";
 
 export const runtime = "nodejs";
 
@@ -236,6 +237,28 @@ export async function POST(request: Request) {
     });
 
     if (error) {
+      const ua = request.headers.get("user-agent") || "";
+      const parsedUa = parseUaSimple(ua);
+      const geo = extractGeoFromRequest(request);
+      after(async () => {
+        try {
+          await recordFailureEvent({
+            context: "auth_email",
+            message: `Supabase email error (${cleanEmail}): ${error.message}`,
+            status: 400,
+            page: "/auth/email-link",
+            ip,
+            city: geo.city,
+            country: geo.country,
+            deviceType: parsedUa.deviceType,
+            browser: parsedUa.browser,
+            os: parsedUa.os,
+            userEmail: cleanEmail,
+          });
+        } catch {
+          // non-blocking
+        }
+      });
       return NextResponse.json(
         { ok: false, code: "supabase_error", error: error.message },
         { status: 400 },

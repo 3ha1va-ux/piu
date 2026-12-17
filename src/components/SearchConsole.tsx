@@ -333,10 +333,30 @@ export default function SearchConsole({
                   {item.name}
                 </p>
                 <p className="truncate text-sm text-ink-soft">{item.place}</p>
-                <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-soft">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
                   {eventLabel ? <span>{t.search.eventDate} {eventLabel}</span> : null}
                   {createdLabel ? <span>{t.search.uploadedDate} {createdLabel}</span> : null}
                   {item.contactPhone ? <span>{item.contactPhone}</span> : null}
+                  {(item.views ?? 0) > 0 ? (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <svg
+                        className="h-3 w-3 opacity-75"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                        />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <span>{item.views}</span>
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </>

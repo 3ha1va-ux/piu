@@ -34,7 +34,7 @@ interface UserDeviceRow {
 
 interface UserEventRow {
   at: string;
-  action: "visit" | "create_listing" | "edit_listing";
+  action: "visit" | "create_listing" | "edit_listing" | "error";
   ip: string;
   city?: string;
   country?: string;
@@ -86,6 +86,9 @@ function fmtDate(iso?: string | null): string {
 }
 
 function actionLabel(action: UserEventRow["action"]): { label: string; cls: string } {
+  if (action === "error") {
+    return { label: "შეცდომა", cls: "bg-red-100 text-red-800" };
+  }
   if (action === "create_listing") {
     return { label: "განცხადების დამატება", cls: "bg-emerald-100 text-emerald-800" };
   }
@@ -659,7 +662,10 @@ export default function AdminUserDetailPage({
                 {telemetry.events.map((ev, i) => {
                   const badge = actionLabel(ev.action);
                   return (
-                    <tr key={`${ev.at}-${i}`}>
+                    <tr
+                      key={`${ev.at}-${i}`}
+                      className={ev.action === "error" ? "bg-red-50/50" : undefined}
+                    >
                       <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-[var(--ink-soft)]">
                         {fmtDate(ev.at)}
                       </td>

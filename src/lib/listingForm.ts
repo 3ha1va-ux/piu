@@ -117,39 +117,101 @@ export function validateStep(
   return null;
 }
 
-/** Resize/compress image in the browser before upload */
+const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i;
+
+export function isLikelyImageFile(file: File): boolean {
+  if (file.type && file.type.startsWith("image/")) return true;
+  if (IMAGE_EXT_REGEX.test(file.name || "")) return true;
+  return false;
+}
+
+function loadImageElement(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Image decode failed"));
+    };
+    img.src = url;
+  });
+}
+
+/** Resize/compress image in the browser before upload (with mobile WebView fallback) */
 export async function preparePhoto(file: File): Promise<File> {
-  if (!file.type.startsWith("image/")) return file;
-  if (file.size < 350_000) return file;
+  if (!isLikelyImageFile(file)) return file;
+  // Already small AND has a valid image/* MIME type — keep as-is
+  if (file.size < 300_000 && file.type.startsWith("image/")) return file;
+
+  const maxSide = 1280;
+  const outputName = /\.\w+$/.test(file.name)
+    ? file.name.replace(/\.\w+$/, ".jpg")
+    : `${file.name || "photo"}.jpg`;
 
   try {
-    const bitmap = await createImageBitmap(file);
-    const maxSide = 1280;
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const width = Math.round(bitmap.width * scale);
-    const height = Math.round(bitmap.height * scale);
+    let source: ImageBitmap | HTMLImageElement;
+    let srcW = 0;
+    let srcH = 0;
+    let closeBitmap: (() => void) | null = null;
+
+    try {
+      const bitmap = await createImageBitmap(file);
+      source = bitmap;
+      srcW = bitmap.width;
+      srcH = bitmap.height;
+      closeBitmap = () => bitmap.close();
+    } catch {
+      const img = await loadImageElement(file);
+      source = img;
+      srcW = img.naturalWidth || img.width;
+      srcH = img.naturalHeight || img.height;
+    }
+
+    if (!srcW || !srcH) {
+      closeBitmap?.();
+      return file;
+    }
+
+    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+    const width = Math.max(1, Math.round(srcW * scale));
+    const height = Math.max(1, Math.round(srcH * scale));
 
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      bitmap.close();
+      closeBitmap?.();
       return file;
     }
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close();
+    ctx.drawImage(source, 0, 0, width, height);
+    closeBitmap?.();
 
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", 0.82),
     );
     if (!blob) return file;
 
-    return new File([blob], file.name.replace(/\.\w+$/, ".jpg"), {
+    return new File([blob], outputName, {
       type: "image/jpeg",
     });
   } catch {
-    // HEIC/HEIF or other unsupported formats — upload original as-is.
+    // HEIC/HEIF or other browser-undecodable format — preserve valid MIME for server sharp
+    if (!file.type) {
+      const lower = (file.name || "").toLowerCase();
+      const guessedType = lower.endsWith(".png")
+        ? "image/png"
+        : lower.endsWith(".webp")
+        ? "image/webp"
+        : lower.endsWith(".heic") || lower.endsWith(".heif")
+        ? "image/heic"
+        : "image/jpeg";
+      return new File([file], file.name || "photo.jpg", { type: guessedType });
+    }
     return file;
   }
 }

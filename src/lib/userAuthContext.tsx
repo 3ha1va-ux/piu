@@ -7,10 +7,12 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
   type ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
 import { getDictionary, useI18n, type Locale } from "@/lib/i18n";
+import { trackFailureEvent } from "@/lib/trackAction";
 
 export interface UserProfile {
   id: string;
@@ -211,6 +213,10 @@ function translateAuthError(msg: string, locale: Locale = "ka"): string {
 
 export function UserAuthProvider({ children }: { children: ReactNode }) {
   const { locale } = useI18n();
+  const localeRef = useRef<Locale>(locale);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -232,9 +238,14 @@ export function UserAuthProvider({ children }: { children: ReactNode }) {
       } else {
         setUser(null);
         if (urlError || error) {
-          setAuthError(translateAuthError(urlError || error?.message || "ავტორიზაცია ვერ მოხერხდა."));
+          const rawErr = urlError || error?.message || "ავტორიზაცია ვერ მოხერხდა.";
+          setAuthError(translateAuthError(rawErr, localeRef.current));
           setIsAuthModalOpen(true);
           cleanAuthUrlParams();
+          trackFailureEvent({
+            context: "auth_callback",
+            message: rawErr,
+          });
         }
       }
       setIsLoading(false);

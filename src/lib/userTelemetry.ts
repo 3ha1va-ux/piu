@@ -28,7 +28,7 @@ export type UserDeviceRecord = {
 
 export type UserActivityEvent = {
   at: string;
-  action: "visit" | "create_listing" | "edit_listing";
+  action: "visit" | "create_listing" | "edit_listing" | "error";
   ip: string;
   city?: string;
   country?: string;
@@ -66,6 +66,8 @@ export function parseUaSimple(ua: string): {
 
   if (/edg\//i.test(ua)) browser = "Edge";
   else if (/opr\/|opera/i.test(ua)) browser = "Opera";
+  else if (/fban|fbav/i.test(ua)) browser = "Facebook App";
+  else if (/instagram/i.test(ua)) browser = "Instagram App";
   else if (/brave/i.test(ua)) browser = "Brave";
   else if (/chrome|crios/i.test(ua)) browser = "Chrome";
   else if (/firefox|fxios/i.test(ua)) browser = "Firefox";
@@ -134,7 +136,7 @@ export async function recordUserTelemetryEvent(params: {
   ip: string;
   city?: string;
   country?: string;
-  action: "visit" | "create_listing" | "edit_listing";
+  action: "visit" | "create_listing" | "edit_listing" | "error";
   page?: string;
   deviceType?: "mobile" | "desktop" | "tablet";
   os?: string;

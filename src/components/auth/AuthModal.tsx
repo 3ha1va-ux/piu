@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useUserAuth } from "@/lib/userAuthContext";
 import { useI18n } from "@/lib/i18n";
+import { trackFailureEvent } from "@/lib/trackAction";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -22,7 +23,7 @@ function AuthModalContent() {
   } = useUserAuth();
   const { t } = useI18n();
 
-  const [step, setStep] = useState<"email" | "sent">("email");
+  const [step, setStep] = useState<"google" | "email" | "sent">("google");
   const [email, setEmail] = useState("");
   const [submittingAction, setSubmittingAction] = useState<
     "google" | "email" | null
@@ -33,8 +34,10 @@ function AuthModalContent() {
 
   const isSubmitting = submittingAction !== null;
   const displayedError = errorMessage || authError;
+  const normalizedEmail = email.trim().toLowerCase();
   const isGmail =
-    email.endsWith("@gmail.com") || email.endsWith("@googlemail.com");
+    normalizedEmail.endsWith("@gmail.com") ||
+    normalizedEmail.endsWith("@googlemail.com");
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,6 +67,10 @@ function AuthModalContent() {
       setSubmittingAction(null);
       if (res.error) {
         setErrorMessage(res.error);
+        trackFailureEvent({
+          context: "auth_google",
+          message: res.error,
+        });
       }
     }
   };
@@ -89,7 +96,12 @@ function AuthModalContent() {
       setStep("sent");
       setCountdown(60);
     } else {
-      setErrorMessage(res.error || t.auth.errSendFailed);
+      const msg = res.error || t.auth.errSendFailed;
+      setErrorMessage(msg);
+      trackFailureEvent({
+        context: "auth_email",
+        message: `${msg} (${cleanEmail})`,
+      });
     }
   };
 
@@ -99,14 +111,20 @@ function AuthModalContent() {
     setErrorMessage(null);
     setResentNotice(false);
     clearAuthError();
-    const res = await sendEmailLink(email.trim().toLowerCase());
+    const cleanEmail = email.trim().toLowerCase();
+    const res = await sendEmailLink(cleanEmail);
     setSubmittingAction(null);
 
     if (res.ok) {
       setCountdown(60);
       setResentNotice(true);
     } else {
-      setErrorMessage(res.error || t.auth.errResendFailed);
+      const msg = res.error || t.auth.errResendFailed;
+      setErrorMessage(msg);
+      trackFailureEvent({
+        context: "auth_email",
+        message: `${msg} (${cleanEmail})`,
+      });
     }
   };
 
@@ -135,21 +153,21 @@ function AuthModalContent() {
 
         <div className="text-center mb-5 pt-1 sm:pt-0">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[var(--paper)] text-[var(--moss)] mb-3 shadow-xs">
-            {step === "email" ? (
+            {step === "sent" ? (
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
             ) : (
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
             )}
           </div>
           <h2 id="auth-modal-title" className="text-2xl font-bold font-display text-[var(--ink)] tracking-tight">
-            {step === "email" ? t.auth.title : t.auth.sentTitle}
+            {step === "sent" ? t.auth.sentTitle : t.auth.title}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--ink-soft)] mt-1.5 leading-relaxed">
-            {step === "email" ? t.auth.subtitle : t.auth.sentSubtitle}
+            {step === "sent" ? t.auth.sentSubtitle : t.auth.subtitle}
           </p>
         </div>
 
@@ -162,20 +180,22 @@ function AuthModalContent() {
           </div>
         )}
 
-        {step === "email" && (
-          <div className="space-y-4">
+        {step === "google" && (
+          <div className="space-y-3.5">
             <button
               onClick={handleGoogleClick}
               disabled={isSubmitting}
               type="button"
-              className="w-full flex items-center justify-center gap-3 h-12 px-4 rounded-xl border-2 border-[var(--mist)] hover:border-[var(--moss)]/40 hover:bg-[var(--paper)] font-semibold text-sm sm:text-base transition shadow-xs active:scale-[0.99] touch-manipulation disabled:opacity-50 cursor-pointer"
+              className="w-full flex items-center justify-center gap-3 h-12 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white font-semibold text-sm sm:text-[15px] transition shadow-md shadow-[var(--moss)]/20 active:scale-[0.99] touch-manipulation disabled:opacity-50 cursor-pointer"
             >
-              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-              </svg>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-2xs">
+                <svg className="w-4 h-4" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                </svg>
+              </span>
               <span>
                 {submittingAction === "google"
                   ? t.auth.googleRedirecting
@@ -183,7 +203,7 @@ function AuthModalContent() {
               </span>
             </button>
 
-            <div className="relative flex py-1 items-center">
+            <div className="relative flex py-0.5 items-center">
               <div className="flex-grow border-t border-[var(--mist)]"></div>
               <span className="flex-shrink mx-3 text-xs text-[var(--ink-soft)] font-medium">
                 {t.auth.orEmailDivider}
@@ -191,6 +211,23 @@ function AuthModalContent() {
               <div className="flex-grow border-t border-[var(--mist)]"></div>
             </div>
 
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                setErrorMessage(null);
+                clearAuthError();
+                setStep("email");
+              }}
+              className="w-full flex items-center justify-center h-11 px-4 rounded-xl border border-[var(--mist)] bg-[var(--paper)]/55 hover:bg-[var(--paper)] text-[var(--ink-soft)] hover:text-[var(--ink)] text-sm font-medium transition active:scale-[0.99] touch-manipulation cursor-pointer"
+            >
+              <span>{t.auth.otherMethodBtn}</span>
+            </button>
+          </div>
+        )}
+
+        {step === "email" && (
+          <div className="space-y-4">
             <form onSubmit={handleSendEmail} className="space-y-3.5">
               <div>
                 <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
@@ -206,7 +243,8 @@ function AuthModalContent() {
                     id="auth-email"
                     type="email"
                     required
-                    placeholder="name@gmail.com"
+                    autoFocus
+                    placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full pl-10 pr-4 h-12 text-base sm:text-sm rounded-xl border border-[var(--mist)] focus:border-[var(--moss)] focus:ring-2 focus:ring-[var(--moss)]/20 outline-none transition bg-white"
@@ -217,11 +255,26 @@ function AuthModalContent() {
               <button
                 type="submit"
                 disabled={isSubmitting || !email.trim()}
-                className="w-full h-12 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-sm sm:text-base font-semibold transition shadow-md shadow-[var(--moss)]/15 active:scale-[0.99] touch-manipulation disabled:opacity-50 cursor-pointer"
+                className="w-full h-12 px-4 rounded-xl bg-[var(--moss)] hover:bg-[var(--leaf)] text-white text-sm sm:text-base font-semibold transition shadow-sm active:scale-[0.99] touch-manipulation disabled:opacity-50 cursor-pointer"
               >
                 {submittingAction === "email" ? t.auth.sending : t.auth.sendLinkBtn}
               </button>
             </form>
+
+            <div className="text-center">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setErrorMessage(null);
+                  clearAuthError();
+                  setStep("google");
+                }}
+                className="text-xs font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] transition cursor-pointer"
+              >
+                {t.auth.backToGoogle}
+              </button>
+            </div>
           </div>
         )}
 
@@ -242,7 +295,7 @@ function AuthModalContent() {
               </svg>
               <span>
                 {t.auth.sentInstructionsPrefix}{" "}
-                <strong className="text-[var(--ink)]">Sign in</strong>{" "}
+                <strong className="text-[var(--ink)]">{t.auth.sentActionText}</strong>{" "}
                 {t.auth.sentInstructionsMiddle}{" "}
                 <strong className="text-[var(--ink)]">Spam</strong>{" "}
                 {t.auth.sentInstructionsSuffix}

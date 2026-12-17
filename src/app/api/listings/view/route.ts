@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { incrementListingViews } from "@/lib/userListingsStore";
+import {
+  incrementListingViews,
+  loadListingViewsMap,
+} from "@/lib/userListingsStore";
 
 export const runtime = "nodejs";
+
+const BOT_UA_REGEX =
+  /googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|perplexitybot|headlesschrome|lighthouse|puppeteer|playwright|applebot|crawler|spider|curl\/|wget\/|python-requests/i;
 
 export async function POST(request: Request) {
   try {
@@ -15,6 +21,12 @@ export async function POST(request: Request) {
       !/^[a-zA-Z0-9_-]+$/.test(id)
     ) {
       return NextResponse.json({ error: "Invalid listing id" }, { status: 400 });
+    }
+
+    const ua = request.headers.get("user-agent") || "";
+    if (BOT_UA_REGEX.test(ua)) {
+      const viewsMap = await loadListingViewsMap();
+      return NextResponse.json({ ok: true, views: Number(viewsMap[id]) || 0, bot: true });
     }
 
     const views = await incrementListingViews(id);

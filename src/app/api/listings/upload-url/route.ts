@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { createR2PresignedUploadUrl } from "@/lib/mediaStorage";
 import {
@@ -8,6 +8,12 @@ import {
   isEmailBlocked,
   isIpBlocked,
 } from "@/lib/adminConfigStore";
+import {
+  extractGeoFromRequest,
+  parseUaSimple,
+  recordUserTelemetryEvent,
+} from "@/lib/userTelemetry";
+import { recordFailureEvent } from "@/lib/telemetryStore";
 
 export const runtime = "nodejs";
 
@@ -50,6 +56,8 @@ function extractExtension(fileName: string, mimeType: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  let authedUserId: string | undefined;
+  let authedUserEmail: string | undefined;
   try {
     const authHeader = request.headers.get("authorization");
     const token = authHeader?.startsWith("Bearer ")
@@ -74,6 +82,8 @@ export async function POST(request: NextRequest) {
     }
 
     const clientIp = extractClientIp(request);
+    authedUserId = user.id;
+    authedUserEmail = user.email || undefined;
     const adminConfig = await getAdminConfig();
     if (isIpBlocked(clientIp, adminConfig) || isEmailBlocked(user.email, adminConfig)) {
       return NextResponse.json(
@@ -121,10 +131,20 @@ export async function POST(request: NextRequest) {
 
     const fileName =
       typeof body?.fileName === "string" ? body.fileName : "video.mp4";
-    const mimeType =
+    const rawMime =
       typeof body?.mimeType === "string"
         ? body.mimeType.trim().toLowerCase()
         : "";
+    const ext = extractExtension(fileName, rawMime);
+    const mimeType = rawMime.startsWith("video/")
+      ? rawMime
+      : ext === "mov"
+      ? "video/quicktime"
+      : ext === "webm"
+      ? "video/webm"
+      : /\.(mp4|mov|webm|m4v|3gp)$/i.test(fileName)
+      ? "video/mp4"
+      : "";
     const sizeBytes = typeof body?.sizeBytes === "number" ? body.sizeBytes : 0;
 
     if (!mimeType.startsWith("video/")) {
@@ -145,7 +165,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const ext = extractExtension(fileName, mimeType);
     const objectPath = `videos/${user.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
 
     const presigned = await createR2PresignedUploadUrl({
@@ -172,7 +191,47 @@ export async function POST(request: NextRequest) {
       contentType: mimeType,
     });
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     console.error("Failed to create R2 upload URL:", err);
+    const ua = request.headers.get("user-agent") || "";
+    const parsedUa = parseUaSimple(ua);
+    const geo = extractGeoFromRequest(request);
+    const ip = extractClientIp(request);
+    after(async () => {
+      try {
+        await recordFailureEvent({
+          context: "video_upload",
+          message: `R2 upload-url error: ${errMsg}`,
+          status: 500,
+          page: "/gancxadeba",
+          ip,
+          city: geo.city,
+          country: geo.country,
+          deviceType: parsedUa.deviceType,
+          browser: parsedUa.browser,
+          os: parsedUa.os,
+          userId: authedUserId,
+          userEmail: authedUserEmail,
+        });
+        if (authedUserId) {
+          await recordUserTelemetryEvent({
+            userId: authedUserId,
+            ip,
+            city: geo.city,
+            country: geo.country,
+            action: "error",
+            page: "/gancxadeba",
+            deviceType: parsedUa.deviceType,
+            os: parsedUa.os,
+            browser: parsedUa.browser,
+            userAgent: ua,
+            details: `[video_upload 500] ${errMsg.slice(0, 150)}`,
+          });
+        }
+      } catch {
+        // non-blocking
+      }
+    });
     return NextResponse.json(
       { error: "სერვერის შეცდომა ატვირთვის მომზადებისას." },
       { status: 500 },

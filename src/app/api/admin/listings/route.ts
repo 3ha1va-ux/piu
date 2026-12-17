@@ -11,7 +11,7 @@ import {
 import { deleteMediaObjectByUrl } from "@/lib/mediaStorage";
 import { TONE_LABELS } from "@/lib/markerStyles";
 import {
-  MAX_PHOTO_UPLOAD_BYTES,
+  isAcceptedImageFile,
   processAdditionalListingPhotos,
 } from "@/lib/processListingPhotos";
 import {
@@ -23,7 +23,7 @@ import {
   readUserListings,
   deleteUserListing,
   updateUserListing,
-  getListingViews,
+  loadListingViewsMap,
   isDemoListingId,
   invalidateUserListingsCache,
 } from "@/lib/userListingsStore";
@@ -92,9 +92,10 @@ export async function GET(request: Request) {
   const animal = searchParams.get("animal") as AnimalType | null;
   const sort = searchParams.get("sort") || "newest";
 
-  const [userItems, adminConfig] = await Promise.all([
+  const [userItems, adminConfig, viewsMap] = await Promise.all([
     fetchAllUserListingsFromDb(),
     getAdminConfig(true),
+    loadListingViewsMap(true),
   ]);
   const demoItems = petListings;
 
@@ -105,7 +106,7 @@ export async function GET(request: Request) {
     isUserSubmitted: true,
     isHidden: item.status === "hidden",
     userId: item.userId ?? null,
-    views: item.views || getListingViews(item.id) || 0,
+    views: Math.max(item.views || 0, Number(viewsMap[item.id]) || 0),
   });
 
   const enrichDemo = (item: PetListing): AdminListingItem => ({
@@ -113,7 +114,7 @@ export async function GET(request: Request) {
     isUserSubmitted: false,
     isHidden: isDemoListingHidden(item.id, adminConfig),
     userId: null,
-    views: getListingViews(item.id) || item.views || 0,
+    views: Math.max(Number(viewsMap[item.id]) || 0, item.views || 0),
   });
 
   const allEnrichedUsers = userItems.map(enrichUser);
@@ -747,13 +748,7 @@ export async function PATCH(request: Request) {
     // Photo management (1–3 photos)
     const newPhotoFiles = form
       .getAll("newPhotos")
-      .filter(
-        (v): v is File =>
-          v instanceof File &&
-          v.size > 0 &&
-          v.size <= MAX_PHOTO_UPLOAD_BYTES &&
-          v.type.startsWith("image/"),
-      );
+      .filter((v): v is File => v instanceof File && isAcceptedImageFile(v));
 
     if (form.has("keptPhotoUrls") || newPhotoFiles.length > 0) {
       let keptPhotoUrls: string[] = [];

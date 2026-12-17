@@ -54,6 +54,30 @@ interface SearchStatEntry {
   lastSearchedAt: string;
 }
 
+interface FailureEventRow {
+  id: string;
+  at: string;
+  context:
+    | "listing_submit"
+    | "photo_process"
+    | "video_upload"
+    | "auth_google"
+    | "auth_email"
+    | "auth_callback"
+    | "listing_edit";
+  message: string;
+  status?: number;
+  page: string;
+  ip: string;
+  city?: string;
+  country?: string;
+  deviceType: "mobile" | "desktop" | "tablet";
+  browser: string;
+  os: string;
+  userId?: string;
+  userEmail?: string;
+}
+
 interface QuickPeriod {
   visits: number;
   unique: number;
@@ -105,6 +129,29 @@ interface TelemetrySummary {
     totalUserListings: number;
   };
   recentSessions: TelemetrySession[];
+  recentErrors?: FailureEventRow[];
+}
+
+function errorContextMeta(context: FailureEventRow["context"]): {
+  label: string;
+  cls: string;
+} {
+  switch (context) {
+    case "listing_submit":
+      return { label: "განცხადება", cls: "bg-red-100 text-red-800" };
+    case "photo_process":
+      return { label: "ფოტო", cls: "bg-amber-100 text-amber-900" };
+    case "video_upload":
+      return { label: "ვიდეო", cls: "bg-purple-100 text-purple-900" };
+    case "auth_email":
+      return { label: "ელფოსტა", cls: "bg-rose-100 text-rose-800" };
+    case "auth_google":
+      return { label: "Google", cls: "bg-blue-100 text-blue-800" };
+    case "auth_callback":
+      return { label: "ავტორიზაცია", cls: "bg-orange-100 text-orange-900" };
+    case "listing_edit":
+      return { label: "რედაქტირება", cls: "bg-amber-100 text-amber-900" };
+  }
 }
 
 const RANGE_OPTIONS: Array<{ value: AnalyticsRange; label: string }> = [
@@ -989,6 +1036,108 @@ export default function AdminAnalyticsPage() {
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Failed Attempts & Error Log (last 100) */}
+          <div className="bg-white rounded-2xl border border-[var(--mist)]/70 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-[var(--mist)]/70 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display font-bold text-base text-[var(--ink)] flex items-center gap-2">
+                  <span>⚠️</span>
+                  <span>ჩავარდნილი მცდელობები და შეცდომები</span>
+                </h3>
+                <p className="text-xs text-[var(--ink-soft)] mt-0.5">
+                  ავტომატურად იწერება ატვირთვის, ფოტო/ვიდეოს და ავტორიზაციის ჩავარდნილი მცდელობები (ბოლო 100)
+                </p>
+              </div>
+              <span
+                className={`text-xs font-bold px-3 py-1 rounded-xl tabular-nums ${
+                  (telemetry?.recentErrors?.length || 0) > 0
+                    ? "bg-red-50 text-red-800 border border-red-200"
+                    : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                }`}
+              >
+                {(telemetry?.recentErrors?.length || 0) > 0
+                  ? `${telemetry?.recentErrors?.length} ჩანაწერი`
+                  : "0 შეცდომა ✓"}
+              </span>
+            </div>
+
+            {telemetry?.recentErrors && telemetry.recentErrors.length > 0 ? (
+              <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[var(--paper)]/60 text-[var(--ink-soft)] border-b border-[var(--mist)] sticky top-0">
+                    <tr>
+                      <th className="py-2.5 px-4 font-medium">დრო</th>
+                      <th className="py-2.5 px-4 font-medium">ეტაპი</th>
+                      <th className="py-2.5 px-4 font-medium">მომხმარებელი / IP</th>
+                      <th className="py-2.5 px-4 font-medium">მოწყობილობა</th>
+                      <th className="py-2.5 px-4 font-medium">მიზეზი</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--mist)]/60">
+                    {telemetry.recentErrors.slice(0, 40).map((errRow) => {
+                      const tParts = formatSessionTime(errRow.at);
+                      const meta = errorContextMeta(errRow.context);
+                      return (
+                        <tr key={errRow.id} className="hover:bg-red-50/30 transition">
+                          <td className="py-2.5 px-4 whitespace-nowrap">
+                            <div className="font-medium text-[var(--ink)]">{tParts.relative}</div>
+                            <div className="text-[10px] font-mono text-[var(--ink-soft)]">
+                              {tParts.exact}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 whitespace-nowrap">
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${meta.cls}`}
+                            >
+                              {meta.label}
+                              {errRow.status ? ` · ${errRow.status}` : ""}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            {errRow.userId && errRow.userEmail ? (
+                              <Link
+                                href={`/admin/users/${encodeURIComponent(errRow.userId)}`}
+                                className="block font-semibold text-[var(--moss)] hover:underline truncate max-w-[180px]"
+                              >
+                                👤 {errRow.userEmail}
+                              </Link>
+                            ) : errRow.userEmail ? (
+                              <div className="font-semibold text-[var(--ink)] truncate max-w-[180px]">
+                                {errRow.userEmail}
+                              </div>
+                            ) : null}
+                            <div className="font-mono text-[11px] text-[var(--ink-soft)]">
+                              {errRow.ip}
+                              {errRow.city ? ` (${errRow.city})` : ""}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 whitespace-nowrap text-[var(--ink-soft)]">
+                            <div>
+                              {errRow.deviceType === "mobile"
+                                ? "📱"
+                                : errRow.deviceType === "tablet"
+                                ? "📟"
+                                : "💻"}{" "}
+                              {errRow.browser}
+                            </div>
+                            <div className="text-[10px]">{errRow.os}</div>
+                          </td>
+                          <td className="py-2.5 px-4 text-red-900 font-medium max-w-md break-words">
+                            {errRow.message}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="px-5 py-6 text-xs text-[var(--ink-soft)]">
+                ჩავარდნილი მცდელობები ჯერ არ დაფიქსირებულა — როგორც კი ვინმეს ფოტო, ვიდეო, გამოქვეყნება ან ავტორიზაცია ჩაუვარდება, ზუსტი მიზეზი აქ და მომხმარებლის დოსიეში გამოჩნდება.
+              </div>
+            )}
           </div>
 
           {/* Persistent Last 500 Visitors Journal */}

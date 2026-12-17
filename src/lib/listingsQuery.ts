@@ -10,7 +10,10 @@ import type {
 } from "@/data/listings-types";
 import { getAdminConfig } from "@/lib/adminConfigStore";
 import { withDemoPhotosList } from "@/lib/demoPhotos";
-import { readUserListings } from "@/lib/userListingsStore";
+import {
+  loadListingViewsMap,
+  readUserListings,
+} from "@/lib/userListingsStore";
 
 function inBBox(item: PetListing, bbox: MapBBox): boolean {
   return (
@@ -41,9 +44,10 @@ export async function queryListings(params: {
 }): Promise<ListingsQueryResult> {
   const { bbox, tones, animals, minFreshTs } = params;
 
-  const [userListings, adminConfig] = await Promise.all([
+  const [userListings, adminConfig, viewsMap] = await Promise.all([
     readUserListings(minFreshTs),
     getAdminConfig(minFreshTs ?? false),
+    loadListingViewsMap(),
   ]);
 
   const userMatched = userListings.filter(
@@ -69,7 +73,9 @@ export async function queryListings(params: {
   for (const item of [...userMatched, ...withDemoPhotosList(demoMatched)]) {
     if (!item?.id || seenIds.has(item.id)) continue;
     seenIds.add(item.id);
-    matched.push(item);
+    const persistedViews = Number(viewsMap[item.id]) || 0;
+    const views = Math.max(item.views || 0, persistedViews);
+    matched.push(views > 0 ? { ...item, views } : item);
   }
   const totalMatched = matched.length;
   return {

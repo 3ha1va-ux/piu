@@ -41,6 +41,7 @@ const STORE_PATH = path.join(DATA_DIR, "user-listings.json");
 const STORE_TMP = path.join(DATA_DIR, "user-listings.json.tmp");
 const VIEWS_STORE_PATH = path.join(DATA_DIR, "listing-views.json");
 const R2_LISTINGS_KEY = "data/user-listings.json";
+const R2_VIEWS_KEY = "data/listing-views.json";
 
 function kindFromTone(tone: ListingTone): ListingKind {
   return TONE_LABELS[tone] as ListingKind;
@@ -229,16 +230,32 @@ export async function saveListingVideo(
   file: File | null,
 ): Promise<string | undefined> {
   if (!file || file.size <= 0) return undefined;
-  if (!file.type.startsWith("video/")) return undefined;
+  const isVideoMime = file.type.startsWith("video/");
+  const isVideoExt = /\.(mp4|mov|webm|m4v|3gp)$/i.test(file.name || "");
+  if (!isVideoMime && !isVideoExt) return undefined;
   if (file.size > 20_000_000) return undefined;
 
-  const ext = extensionFor(file.type, "mp4");
+  const nameLower = (file.name || "").toLowerCase();
+  const ext = isVideoMime
+    ? extensionFor(file.type, "mp4")
+    : nameLower.endsWith(".mov")
+    ? "mov"
+    : nameLower.endsWith(".webm")
+    ? "webm"
+    : "mp4";
+  const contentType = isVideoMime
+    ? file.type
+    : ext === "mov"
+    ? "video/quicktime"
+    : ext === "webm"
+    ? "video/webm"
+    : "video/mp4";
   const key = `uploads/${listingId}-video.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
   const stored = await storeMediaObject({
     key,
     body: buffer,
-    contentType: file.type || "video/mp4",
+    contentType,
   });
   return stored.url;
 }
@@ -402,90 +419,143 @@ export async function updateUserListing(
   });
 }
 
+const VIEWS_CACHE_TTL_MS = 15_000;
 let inMemoryViews: Record<string, number> | null = null;
+let viewsFetchedAt = 0;
+let viewsWriteChain: Promise<void> = Promise.resolve();
 
-function readViewsMap(): Record<string, number> {
-  if (inMemoryViews) return inMemoryViews;
+function withViewsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = viewsWriteChain.then(fn, fn);
+  viewsWriteChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function readLocalViewsMap(): Record<string, number> {
   try {
     ensureDataDir();
     if (existsSync(VIEWS_STORE_PATH)) {
       const raw = readFileSync(VIEWS_STORE_PATH, "utf8");
-      inMemoryViews = JSON.parse(raw);
-      return inMemoryViews || {};
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, number>;
+      }
     }
-  } catch {}
-  inMemoryViews = {};
-  return inMemoryViews;
+  } catch {
+    // ignore read-only / missing file
+  }
+  return {};
 }
 
-function writeViewsMap(map: Record<string, number>) {
-  inMemoryViews = map;
+function writeLocalViewsMap(map: Record<string, number>) {
   try {
     ensureDataDir();
     writeFileSync(VIEWS_STORE_PATH, JSON.stringify(map, null, 2), "utf8");
-  } catch {}
+  } catch {
+    // ignore read-only FS on serverless
+  }
 }
 
-export async function incrementListingViews(id: string): Promise<number> {
-  // For real Supabase user listings (any non-demo ID), verify existence first
-  // so bogus/random IDs never bloat memory or trigger pointless DB writes.
-  if (!isDemoListingId(id)) {
-    try {
-      const { data, error } = await supabaseAdmin
-        .from("listings")
-        .select("*")
-        .eq("id", id)
-        .maybeSingle();
+export async function loadListingViewsMap(
+  forceFresh = false,
+): Promise<Record<string, number>> {
+  if (
+    !forceFresh &&
+    inMemoryViews !== null &&
+    Date.now() - viewsFetchedAt < VIEWS_CACHE_TTL_MS
+  ) {
+    return inMemoryViews;
+  }
 
-      if (error || !data) {
-        return 0;
-      }
-
-      const row = data as DbListingRow;
-      const map = readViewsMap();
-      const dbCurrent =
-        typeof row.views === "number" && Number.isFinite(row.views)
-          ? row.views
-          : map[id] || 0;
-      const nextViews = dbCurrent + 1;
-
-      // Persist views column only if it exists in Supabase schema
-      if ("views" in row) {
-        try {
-          await supabaseAdmin
-            .from("listings")
-            .update({ views: nextViews })
-            .eq("id", id);
-        } catch {
-          // ignore transient views update error
-        }
-      }
-
-      map[id] = nextViews;
-      writeViewsMap(map);
-
-      if (memoryCache) {
-        const idx = memoryCache.findIndex((item) => item.id === id);
-        if (idx !== -1) {
-          memoryCache[idx].views = nextViews;
-        }
-      }
-
-      return nextViews;
-    } catch {
-      return 0;
+  if (isR2Enabled()) {
+    const remote = await readJsonFromR2<Record<string, number>>(R2_VIEWS_KEY);
+    if (remote && typeof remote === "object" && !Array.isArray(remote)) {
+      inMemoryViews = remote;
+      viewsFetchedAt = Date.now();
+      return remote;
     }
   }
 
-  const map = readViewsMap();
-  const current = (map[id] || 0) + 1;
-  map[id] = current;
-  writeViewsMap(map);
-  return current;
+  const local = readLocalViewsMap();
+  inMemoryViews = local;
+  viewsFetchedAt = Date.now();
+  return local;
+}
+
+async function persistViewsMap(map: Record<string, number>): Promise<void> {
+  inMemoryViews = map;
+  viewsFetchedAt = Date.now();
+  writeLocalViewsMap(map);
+  if (isR2Enabled()) {
+    await writeJsonToR2(R2_VIEWS_KEY, map);
+  }
+}
+
+export async function incrementListingViews(id: string): Promise<number> {
+  return withViewsLock(async () => {
+    // For real Supabase user listings (any non-demo ID), verify existence first
+    // so bogus/random IDs never bloat storage or trigger pointless writes.
+    if (!isDemoListingId(id)) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from("listings")
+          .select("*")
+          .eq("id", id)
+          .maybeSingle();
+
+        if (error || !data) {
+          return 0;
+        }
+
+        const row = data as DbListingRow;
+        const map = { ...(await loadListingViewsMap(true)) };
+        const dbCurrent =
+          typeof row.views === "number" && Number.isFinite(row.views)
+            ? row.views
+            : 0;
+        const storedCurrent = Number(map[id]) || 0;
+        const nextViews = Math.max(dbCurrent, storedCurrent) + 1;
+
+        // Persist views column only if it exists in Supabase schema
+        if ("views" in row) {
+          try {
+            await supabaseAdmin
+              .from("listings")
+              .update({ views: nextViews })
+              .eq("id", id);
+          } catch {
+            // ignore transient views update error
+          }
+        }
+
+        map[id] = nextViews;
+        await persistViewsMap(map);
+
+        if (memoryCache) {
+          const idx = memoryCache.findIndex((item) => item.id === id);
+          if (idx !== -1) {
+            memoryCache[idx].views = nextViews;
+          }
+        }
+
+        return nextViews;
+      } catch {
+        return 0;
+      }
+    }
+
+    const map = { ...(await loadListingViewsMap(true)) };
+    const current = (Number(map[id]) || 0) + 1;
+    map[id] = current;
+    await persistViewsMap(map);
+    return current;
+  });
 }
 
 export function getListingViews(id: string): number {
-  const map = readViewsMap();
-  return map[id] || 0;
+  const map = inMemoryViews ?? readLocalViewsMap();
+  return Number(map[id]) || 0;
 }
 
